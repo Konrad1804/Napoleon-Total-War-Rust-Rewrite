@@ -381,38 +381,58 @@ fn write_facts(hud: &mut BattleHud, sim: &BattleSim, db: &ntw_data::GameDatabase
     result
 }
 
+/// The battle `keys` system's buffers, kept between frames so they are not allocated again.
+#[derive(Default)]
+pub struct KeyBuffers {
+    changes: Vec<(KeyCode, bool)>,
+    down: crate::shortcut_keys::KeysDown,
+    names: Vec<&'static str>,
+}
+
 /// Every frame, before [`frame`]: the battle mode's keyboard shortcuts of `text/default_keys.xml`
-/// ([`ui_battle::keys`]) on the keys down at the frame's end. A HUD binding calls its component's
+/// ([`ui_battle::keys`]) on the keys down at the frame's end, and before that on those of a key
+/// pressed and let go within the frame ([`crate::shortcut_keys::KeysDown::poll_through`]). A HUD binding calls its component's
 /// `OnShortcut` (root.lua's `escape_menu`, P `toggle_pause`, CTRL+T `cycle_battle_speed`, T
 /// `fire_at_will_toggle`, R `battle_land_toggle_run`, ...), whose `BattleUI.*` requests [`frame`]
 /// applies the same frame; a camera binding goes to [`super::view::CameraKeys`]; a key a component
 /// stole goes to its `OnKey`. Without a HUD (it failed to load) the camera's bindings still act
 /// ([`ui_battle::camera_keys`]). The press time is the real frame time capped at 0.3 s
 /// ([`crate::shortcut_keys::MAX_FRAME_TIME`]). Harness runs ignore the keyboard.
+#[allow(clippy::too_many_arguments)] // a Bevy system: one parameter per resource
 pub fn keys(
     hud: Option<NonSendMut<BattleHud>>,
     shortcuts: Option<ResMut<BattleShortcuts>>,
+    mut input: MessageReader<bevy::input::keyboard::KeyboardInput>,
     held: Res<ButtonInput<KeyCode>>,
     time: Res<Time<Real>>,
     harness: Option<Res<crate::frontend::AutoScreenshot>>,
     mut camera: ResMut<super::view::CameraKeys>,
-    mut buf: Local<(crate::shortcut_keys::KeysDown, Vec<&'static str>)>,
+    mut buf: Local<KeyBuffers>,
 ) {
-    let Some(mut shortcuts) = shortcuts else { return };
+    let Some(mut shortcuts) = shortcuts else {
+        input.clear();
+        return;
+    };
     if harness.is_some() || super::view::camera_harness_run() || ai_shot_run() {
+        input.clear();
         return;
     }
-    let (down, names) = &mut *buf;
-    down.rewind(held.get_pressed().copied(), &[]);
-    down.names_into(names);
-    let keys = FrameKeys { down: names.as_slice(), held: down.modifiers(), time: time.delta_secs().min(crate::shortcut_keys::MAX_FRAME_TIME) };
+    let KeyBuffers { changes, down, names } = &mut *buf;
+    changes.clear();
+    changes.extend(input.read().filter(|ev| !ev.repeat).map(|ev| (ev.key_code, ev.state.is_pressed())));
+    down.rewind(held.get_pressed().copied(), changes);
+    let time = time.delta_secs().min(crate::shortcut_keys::MAX_FRAME_TIME);
     let mut press = |func: &str, t: f32| camera.press(func, t);
-    match &hud {
-        Some(hud) => {
-            ui_battle::keys(&hud.host, &mut shortcuts.0, keys, &mut press);
-            log_errors(&hud.host);
+    down.poll_through(changes, |down| {
+        down.names_into(names);
+        let keys = FrameKeys { down: names.as_slice(), held: down.modifiers(), time };
+        match &hud {
+            Some(hud) => ui_battle::keys(&hud.host, &mut shortcuts.0, keys, &mut press),
+            None => ui_battle::camera_keys(&mut shortcuts.0, keys, &mut press),
         }
-        None => ui_battle::camera_keys(&mut shortcuts.0, keys, &mut press),
+    });
+    if let Some(hud) = &hud {
+        log_errors(&hud.host);
     }
 }
 

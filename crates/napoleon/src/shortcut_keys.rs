@@ -200,7 +200,7 @@ pub(crate) fn exe_key_name(k: KeyCode) -> Option<&'static str> {
 }
 
 /// The keys down at each of a frame's key events (the modifiers a focused component's key hears)
-/// and, after the last, the keys down at the frame's end, which the frame's shortcut poll reads as
+/// and, after the last, the keys down at the frame's end, which a frame's shortcut poll reads as
 /// the exe's frame key snapshot (`0x00E20190`) has them (`0x00EEE250`). Bevy's
 /// [`ButtonInput`] only holds the frame's end state, so [`Self::rewind`] winds it back to the
 /// frame's start and [`Self::apply`] replays the events in order (a key pressed and let go in one
@@ -229,6 +229,28 @@ impl KeysDown {
         } else if !self.0.contains(&key) {
             self.0.push(key);
         }
+    }
+
+    /// Replays a frame's `events` (key, pressed; no auto-repeats) from the frame's start (after
+    /// [`Self::rewind`]) for a shortcut poll, so a key pressed and let go within the frame is not
+    /// missed: `poll` gets the keys down before a release that follows a press no poll has seen
+    /// (of any key: the release may be its modifier), before a press of a key let go since the last
+    /// poll, and at the end. A frame without such a pair polls once.
+    ///
+    /// PROVISIONAL: the extra polls are ours. The exe's handler polls once per frame, and whether
+    /// its key state keeps a key tapped within one frame is not traced. The requests of all a
+    /// frame's polls are applied after the last, so a toggle tapped twice in one frame may act once.
+    pub(crate) fn poll_through(&mut self, events: &[(KeyCode, bool)], mut poll: impl FnMut(&Self)) {
+        let mut seen = 0;
+        for (i, &(key, pressed)) in events.iter().enumerate() {
+            let unseen = events[seen..i].iter().any(|&(k, p)| if pressed { !p && k == key } else { p });
+            if unseen {
+                poll(self);
+                seen = i;
+            }
+            self.apply(key, pressed);
+        }
+        poll(self);
     }
 
     /// The exe's names of the keys down ([`exe_key_name`]) into `out` (emptied first; no
@@ -268,6 +290,32 @@ mod tests {
     fn modifiers_are_either_side() {
         let keys = KeysDown(vec![KeyCode::ControlRight, KeyCode::AltLeft]);
         assert_eq!(keys.modifiers(), Held { ctrl: true, shift: false, alt: true });
+    }
+
+    /// The keys down each poll of a frame's `events` sees, given the keys down at its end.
+    fn polls(end: &[KeyCode], events: &[(KeyCode, bool)]) -> Vec<Vec<KeyCode>> {
+        let mut keys = KeysDown::default();
+        keys.rewind(end.iter().copied(), events);
+        let mut seen = Vec::new();
+        keys.poll_through(events, |k| seen.push(k.0.clone()));
+        seen
+    }
+
+    #[test]
+    fn taps_within_a_frame_are_polled_in_order() {
+        use KeyCode::{ControlLeft as C, KeyP as P, KeyT as T, KeyW as W};
+        // A quiet frame and a plain press or release poll once.
+        assert_eq!(polls(&[W], &[]), [vec![W]]);
+        assert_eq!(polls(&[W], &[(W, true)]), [vec![W]]);
+        assert_eq!(polls(&[], &[(W, false)]), [vec![]]);
+        // A tap is seen down, then up.
+        assert_eq!(polls(&[], &[(P, true), (P, false)]), [vec![P], vec![]]);
+        // Tapped twice: two presses with a release between.
+        assert_eq!(polls(&[], &[(P, true), (P, false), (P, true), (P, false)]), [vec![P], vec![], vec![P], vec![]]);
+        // Let go and pressed again.
+        assert_eq!(polls(&[P], &[(P, false), (P, true)]), [vec![], vec![P]]);
+        // A held modifier let go before the tapped key: the key is still seen with it.
+        assert_eq!(polls(&[], &[(T, true), (C, false), (T, false)])[0], [C, T]);
     }
 
     /// A frame's events replay from the frame's start: a key tapped within the frame is down at its

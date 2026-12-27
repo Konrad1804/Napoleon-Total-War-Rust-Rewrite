@@ -1212,11 +1212,14 @@ pub struct CameraKeys {
 }
 
 impl CameraKeys {
-    /// One press of the camera binding `func` this frame. The context camera's func
+    /// One press of the camera binding `func` this frame; a frame polled twice (a key tapped
+    /// within it) steps a held key only once. The context camera's func
     /// (`context_camera`, BATTLE_FIDELITY.md §59.5) is not done yet: logged once.
     pub fn press(&mut self, func: &str, time: f32) {
         if let Some(f) = CameraFunc::from_binding(func) {
-            self.presses.push((f, time));
+            if !self.presses.iter().any(|&(g, _)| g == f) {
+                self.presses.push((f, time));
+            }
         } else if !self.not_done.iter().any(|n| n == func) {
             info!("Battle camera: shortcut {func} is not done yet (logged once)");
             self.not_done.push(func.to_owned());
