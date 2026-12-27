@@ -1,9 +1,11 @@
 //! The open campaign map format's text files (DESIGN.md §3.5.1): a campaign folder of our own
 //! (`campaigns/<name>/`) that a modder writes by hand, next to the original's `regions.esf`
-//! importer. Each reader here fills the same [`RegionMap`] field the importer fills, so nothing
+//! importer. Each reader here fills a [`RegionMap`] field (the importer's own, or for the settlement
+//! areas one beside its area meshes), which `ntw_campaign` attaches to the model on the same path, so nothing
 //! downstream depends on which source ran.
 //!
-//! Today this holds the black shroud outlines file, [`BLACK_SHROUD_FILE`] (optional):
+//! Today this holds two optional files of named outlines in one line format: the black shroud
+//! outlines, [`BLACK_SHROUD_FILE`]:
 //!
 //! ```text
 //! # Comments run from '#' to the end of the line; blank lines are skipped.
@@ -15,6 +17,18 @@
 //! The outlines keep file order. `unveil_black_shroud(name)` in a campaign script lifts the outlines
 //! of that name ([`RegionMap::black_shroud_outlines`]); a map with any outline starts a new
 //! campaign's human under the black shroud.
+//!
+//! The settlement area outlines, [`SETTLEMENT_AREAS_FILE`], are lines of the same form, the name a
+//! region key; an expelled army is sent towards the nearest point of its destination region's
+//! outlines. A name may repeat: the region then has each of those outlines. Each must enclose an area
+//! and keep its coordinates inside ±2048 (the model's fixed-point range).
+//!
+//! ```text
+//! japan_kanto  10 12   14 12   14 16   10 16
+//! ```
+//!
+//! A region the file leaves out gets our own outline around its settlement
+//! (`ntw_campaign::trade::attach_settlement_areas`).
 
 use crate::campaign_map::RegionMap;
 use crate::pack::GameFiles;
@@ -22,12 +36,38 @@ use crate::pack::GameFiles;
 /// The black shroud outlines file's name in an open-format campaign folder.
 pub const BLACK_SHROUD_FILE: &str = "black_shroud.txt";
 
-/// The black shroud outlines, (name, outline in map units), in file order.
-pub type BlackShroudOutlines = Vec<(String, Vec<(f32, f32)>)>;
+/// The settlement area outlines file's name in an open-format campaign folder.
+pub const SETTLEMENT_AREAS_FILE: &str = "settlement_areas.txt";
+
+/// Outlines with a name each, (name, outline in map units), in file order.
+pub type NamedOutlines = Vec<(String, Vec<(f32, f32)>)>;
+
+/// The black shroud outlines, by the name a script lifts.
+pub type BlackShroudOutlines = NamedOutlines;
 
 /// Parses a [`BLACK_SHROUD_FILE`]'s text. An error names the first bad line (1-based): a point
 /// that is not two finite numbers, or an outline of fewer than 3 points (it would lift nothing).
 pub fn parse_black_shroud(text: &str) -> Result<BlackShroudOutlines, String> {
+    parse_outlines(text, |_| None)
+}
+
+/// Parses a [`SETTLEMENT_AREAS_FILE`]'s text, (region key, outline) in file order. An error names the
+/// first bad line (1-based): as [`parse_black_shroud`], or a coordinate outside ±2048, or an outline
+/// enclosing no area (the model's search of it would find no place).
+pub fn parse_settlement_areas(text: &str) -> Result<NamedOutlines, String> {
+    parse_outlines(text, |points| {
+        if points.iter().any(|&(x, z)| x.abs() >= 2048.0 || z.abs() >= 2048.0) {
+            return Some("has a coordinate outside ±2048");
+        }
+        // All points on one line: no area. (A crossed outline's signed area may be 0, so that is not used.)
+        let a = points[0];
+        let b = points.iter().copied().find(|&p| p != a).unwrap_or(a);
+        points.iter().all(|&p| (b.0 - a.0) * (p.1 - a.1) == (b.1 - a.1) * (p.0 - a.0)).then_some("encloses no area")
+    })
+}
+
+/// The line format both files share; `fault` refuses an outline (of 3 or more points) with its reason.
+fn parse_outlines(text: &str, fault: impl Fn(&[(f32, f32)]) -> Option<&'static str>) -> Result<NamedOutlines, String> {
     let mut outlines = Vec::new();
     for (i, line) in text.lines().enumerate() {
         let line = line.split('#').next().unwrap_or_default();
@@ -44,6 +84,9 @@ pub fn parse_black_shroud(text: &str) -> Result<BlackShroudOutlines, String> {
         if points.len() < 3 {
             return Err(format!("line {}: outline {name:?} has {} points, needs 3 or more", i + 1, points.len()));
         }
+        if let Some(why) = fault(&points) {
+            return Err(format!("line {}: outline {name:?} {why}", i + 1));
+        }
         outlines.push((name.to_owned(), points));
     }
     Ok(outlines)
@@ -54,13 +97,19 @@ pub fn parse_black_shroud(text: &str) -> Result<BlackShroudOutlines, String> {
 /// there: no outlines, not an error. There but unreadable or malformed: the error is logged once and
 /// the file is skipped (no outlines).
 pub fn read_black_shroud(files: &GameFiles<'_>, folder: &str) -> BlackShroudOutlines {
-    let path = format!("{}/{BLACK_SHROUD_FILE}", folder.trim_end_matches(['/', '\\']));
+    read_outlines(files, folder, BLACK_SHROUD_FILE, parse_black_shroud, "no black shroud outlines")
+}
+
+/// Reads and parses the optional outlines file `name` of `folder`; a bad one is logged with `without`,
+/// what the map then lacks.
+fn read_outlines(files: &GameFiles<'_>, folder: &str, name: &str, parse: fn(&str) -> Result<NamedOutlines, String>, without: &str) -> NamedOutlines {
+    let path = format!("{}/{name}", folder.trim_end_matches(['/', '\\']));
     if !files.vfs.contains(&path) {
         return Vec::new();
     }
-    let parsed = files.read(&path).and_then(|bytes| String::from_utf8(bytes).map_err(|_| "not UTF-8 text".to_owned())).and_then(|text| parse_black_shroud(&text));
+    let parsed = files.read(&path).and_then(|bytes| String::from_utf8(bytes).map_err(|_| "not UTF-8 text".to_owned())).and_then(|text| parse(&text));
     parsed.unwrap_or_else(|e| {
-        log::error!("Open campaign map {path}: {e}; no black shroud outlines");
+        log::error!("Open campaign map {path}: {e}; {without}");
         Vec::new()
     })
 }
@@ -70,6 +119,14 @@ pub fn read_black_shroud(files: &GameFiles<'_>, folder: &str) -> BlackShroudOutl
 /// [`RegionMap::black_shroud_outlines`], which the `regions.esf` importer fills for the original's maps.
 pub fn attach_black_shroud(regions: &mut RegionMap, files: &GameFiles<'_>, folder: &str) {
     regions.black_shroud_outlines = read_black_shroud(files, folder);
+}
+
+/// Fills `regions`' settlement area outlines from the open-format campaign folder `folder`'s
+/// [`SETTLEMENT_AREAS_FILE`] ([`RegionMap::settlement_outlines`]), marking the map as an open-format
+/// one even with no file: the model then derives an outline for each region without one. A bad file
+/// is logged once and skipped whole.
+pub fn attach_settlement_outlines(regions: &mut RegionMap, files: &GameFiles<'_>, folder: &str) {
+    regions.settlement_outlines = Some(read_outlines(files, folder, SETTLEMENT_AREAS_FILE, parse_settlement_areas, "its settlement areas are derived"));
 }
 
 #[cfg(test)]
@@ -136,11 +193,40 @@ mod tests {
             trade_nodes: Vec::new(),
             ground_types: Vec::new(),
             black_shroud_outlines: vec![("stale".into(), Vec::new())],
+            settlement_outlines: None,
         };
         attach_black_shroud(&mut regions, &files, "campaigns/good/");
         assert_eq!(regions.black_shroud_outlines, [("shroud_1".to_owned(), vec![(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)])]);
         attach_black_shroud(&mut regions, &files, "campaigns/bad");
         assert!(regions.black_shroud_outlines.is_empty(), "malformed: skipped");
         assert!(read_black_shroud(&files, "campaigns/none").is_empty(), "missing: none");
+
+        std::fs::write(folder("good").join(SETTLEMENT_AREAS_FILE), "# areas\nmade_up 1 1 3 1 3 3\n").unwrap();
+        std::fs::write(folder("bad").join(SETTLEMENT_AREAS_FILE), "made_up 1 1 2 2 3 3\n").unwrap();
+        let mut vfs = Vfs::new();
+        vfs.mount_dir(&dir, LayerKind::Loose).unwrap();
+        let files = GameFiles { vfs: &vfs };
+        attach_settlement_outlines(&mut regions, &files, "campaigns/good");
+        assert_eq!(regions.settlement_outlines, Some(vec![("made_up".to_owned(), vec![(1.0, 1.0), (3.0, 1.0), (3.0, 3.0)])]));
+        for f in ["campaigns/bad", "campaigns/none"] {
+            attach_settlement_outlines(&mut regions, &files, f);
+            assert_eq!(regions.settlement_outlines, Some(Vec::new()), "{f}: still an open map, all derived");
+        }
+    }
+
+    /// Bad settlement areas are refused with the line and the reason.
+    #[test]
+    fn refuses_bad_settlement_areas() {
+        for (text, why) in [
+            ("a 0 0 1 0\n", "needs 3 or more"),
+            ("a 0 0 1 1 2 2\n", "encloses no area"),
+            ("a 5 5 5 5 5 5\n", "encloses no area"),
+            ("a 0 0 4000 0 1 1\n", "outside ±2048"),
+            ("a 0 0 1 x 1 1\n", "not a finite number"),
+        ] {
+            let e = parse_settlement_areas(text).expect_err(text);
+            assert!(e.starts_with("line 1") && e.contains(why), "{text:?}: {e}");
+        }
+        assert_eq!(parse_settlement_areas("a 0 0 2 2 2 0 0 2\n").expect("a crossed outline has area").len(), 1);
     }
 }

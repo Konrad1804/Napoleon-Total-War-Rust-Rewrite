@@ -130,6 +130,7 @@ mod tests {
                 trade_nodes: Vec::new(),
                 ground_types: Vec::new(),
                 black_shroud_outlines: Vec::new(),
+                settlement_outlines: None,
             },
             // West half 0, east half 255.
             heightmap: Heightmap { width: 2, height: 1, values: vec![0, 255] },

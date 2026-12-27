@@ -371,6 +371,10 @@ Goal: making a new campaign on a new world (e.g. a Japan map) is easy, while ori
     points, each `x z` in map units (the region outlines' units); `#` starts a comment, blank lines are
     skipped, a name may repeat. No file: no outlines. A malformed file is logged once and skipped.
     Reader: `ntw_formats::open_map`, which fills the same region map field as the importer.
+  - `settlement_areas.txt` (optional): the settlement area outlines an expelled army heads for. Same line
+    format, the name a region key (repeat it for several outlines); each outline must enclose an area, with
+    coordinates inside ±2048. A region not listed, or every region with no file or a bad one (logged once),
+    gets our own octagon of about 2 map units around its settlement (PROVISIONAL), named in one warning.
   - Units, buildings and techs come from the normal database tables (packs or loose `data\`), so a custom
     campaign reuses or adds them like any mod.
 - **Generated, not hand-made:** borders, region adjacency, region meshes, the pathfinding grid, sea lanes and

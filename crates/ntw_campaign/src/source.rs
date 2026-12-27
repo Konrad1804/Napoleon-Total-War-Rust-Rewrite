@@ -5,8 +5,9 @@
 //! - [`OriginalSource`]: the original's importer (`campaigns/<key>/startpos.esf` + the pack tables,
 //!   and the map folder `campaign_maps/<map>/`);
 //! - later the open format (a folder with `campaign.toml` and images), as a second implementation;
-//!   its text files are read by [`ntw_formats::open_map`] (today the black shroud outlines, which
-//!   [`ntw_formats::open_map::attach_black_shroud`] puts in the map's region map as the importer does).
+//!   its text files are read by [`ntw_formats::open_map`] (today the black shroud outlines and the
+//!   settlement area outlines, which [`ntw_formats::open_map::attach_black_shroud`] and
+//!   [`ntw_formats::open_map::attach_settlement_outlines`] put in the map's region map).
 //!
 //! A save is not a source: it holds the model ([`crate::own_save`], or an original `.save` through
 //! the importer) and names its campaign, whose source then gives the map.
@@ -354,6 +355,7 @@ mod tests {
                 trade_nodes: Vec::new(),
                 ground_types: Vec::new(),
                 black_shroud_outlines: Vec::new(),
+                settlement_outlines: None,
             };
             let display = MapDisplay {
                 key: "made_up_map".into(),
