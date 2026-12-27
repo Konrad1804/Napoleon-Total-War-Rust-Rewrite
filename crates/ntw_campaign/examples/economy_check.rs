@@ -1738,7 +1738,7 @@ pub fn tech_rate(m: &ntw_sim::campaign::CampaignModel) {
             };
             let rate = m.research_rate(r, s, k);
             let parts = m.research_parts(r, s);
-            let alt: Vec<String> = (0..3).map(|th| format!("{:.2}", parts.map_or(0.0, |p| p.rate(th)))).collect();
+            let alt: Vec<String> = (0..4).map(|th| format!("{:.2}", parts.map_or(0.0, |p| p.rate(th)))).collect();
             let reg = &m.world.regions[&r];
             let b = reg.slots[s].building.as_ref().map(|b| b.level_key.clone()).unwrap_or_default();
             if std::env::var("SHOW_LOCAL").is_ok() { println!("    local {:?}", m.rules.effects.building_local().get(&b)); }

@@ -1358,6 +1358,48 @@ mod tests {
         assert_eq!(keys(&m), Vec::<String>::new(), "a script-restricted level is left out by the model's rule");
     }
 
+    /// Review (techchain): a technology the table lacks has no thread (3), so the school is picked by
+    /// `rate[3]`, not by one of the three thread rates.
+    #[test]
+    fn an_unknown_technology_picks_the_school_by_the_rate_without_a_thread() {
+        use ntw_sim::campaign::{Faction, GovernmentType};
+        let mut m = model(None);
+        let me = FactionId(1);
+        let faction = Faction {
+            id: me,
+            key: "test_faction".into(),
+            treasury: 0,
+            government: GovernmentType::AbsoluteMonarchy,
+            government_key: String::new(),
+            tax_lower: "tax_normal".into(),
+            tax_upper: "tax_normal".into(),
+            diplomacy: BTreeMap::new(),
+        };
+        m.world.factions.insert(me, faction);
+        let mut w = AiWorld::from_model(&m);
+        let school = |slot: usize, rate: [f32; 4]| AiSchool { slot, id: slot as u32 + 1, rate, researching: None };
+        w.regions.get_mut(&RegionId(1)).unwrap().schools = Some(vec![school(0, [9.0, 9.0, 9.0, 1.0]), school(1, [0.0, 0.0, 0.0, 2.0])]);
+        w.technologies = Some(BTreeMap::new());
+        let (data, ctx) = (CampaignAiData::default(), TurnContext::new("test_campaign"));
+        let cfg = FactionAiConfig { manager: String::new(), personality: String::new(), behaviours: BTreeMap::new() };
+        let mut turn = FactionTurn::new(&w, &data, &ctx, me, cfg);
+        turn.start_research("test_unknown_tech");
+        assert_eq!(turn.orders, [AiOrder::StartResearch { region: RegionId(1), slot: 1, tech: "test_unknown_tech".into() }]);
+    }
+
+    /// Review (techchain): the snapshot's four school rates are the model's `ResearchParts::rate` for
+    /// threads 0 military, 1 industry, 2 enlightenment and 3 none (no thread effect).
+    #[test]
+    fn the_snapshot_carries_all_four_school_rates() {
+        use ntw_sim::campaign::effects::EffectKey;
+        let effects = [("research_points", 10.0), ("research_points_military", 1.0), ("research_points_industry", 2.0), ("research_points_enlightenment", 3.0)];
+        let mut rules = CampaignRules::test_rules_with(effects.map(|(k, _)| (k.to_string(), vec![EffectKey::basic(k)])));
+        rules.effects.insert_building_local("test_building_level".into(), effects);
+        let w = AiWorld::from_model(&model(Some(rules)));
+        let schools = w.regions[&RegionId(1)].schools.as_ref().expect("rules");
+        assert_eq!(schools.iter().map(|s| s.rate).collect::<Vec<_>>(), [[11.0, 12.0, 13.0, 10.0]]);
+    }
+
     /// The AI's peace is the model's `MakePeace` with its messages on. This AI's peace differs from the exe's
     /// path: it orders the peace directly, while the exe's AI makes peace only through an accepted deal
     /// (`0x00AA5ED0` → `0x00C114B0` → the peace item `0x00C18B60`, with the deal's other items and offer).

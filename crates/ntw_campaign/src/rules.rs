@@ -285,8 +285,8 @@ pub fn rules_from_db(db: &GameDatabase, campaign: &str) -> CampaignRules {
             },
         );
     }
-    for ch in c.chains.iter() {
-        r.chain_kinds.insert(ch.key.clone(), ch.kind.as_deref().and_then(|s| s.trim().parse().ok()).unwrap_or(0));
+    for ch in c.building_chains.iter() {
+        r.chain_kinds.insert(ch.key.clone(), chain_class(&ch.key));
     }
     // `technology_required_technology_junctions` (linker `0x00F21A30`'s second pass): a row naming an
     // unknown technology is dropped (logged once, here); a requirement of the same tree (the same chain

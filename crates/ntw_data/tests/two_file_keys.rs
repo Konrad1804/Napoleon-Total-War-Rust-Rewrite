@@ -117,7 +117,6 @@ fn every_typed_table_decodes_and_merges_across_two_files() {
     two_files::<ntw_data::campaign::NegotiationStringRecord>();
     two_files::<ntw_data::campaign::NegotiationOverrideStringRecord>();
     two_files::<ntw_data::campaign::AttitudeThresholdRecord>();
-    two_files::<ntw_data::campaign::BuildingChainRecord>();
     two_files::<ntw_data::campaign::NavalStatsRecord>();
     two_files::<ntw_data::campaign::CampaignGroundType>();
     two_files::<ntw_data::campaign::AgentCultureDetail>();

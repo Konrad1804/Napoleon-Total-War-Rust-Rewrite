@@ -144,7 +144,7 @@ fn the_regions_fort_model_is_the_slot_art_stem_and_there_are_three_of_them() {
     }
 
     // The chain `fFort` has exactly three levels, and level n (0-based) is `fort_lvl<n+1>`.
-    assert!(db.campaign.chains.get(FORT_CHAIN).is_some(), "no {FORT_CHAIN} chain in building_chains");
+    assert!(db.campaign.building_chains.get(FORT_CHAIN).is_some(), "no {FORT_CHAIN} chain in building_chains");
     let levels: Vec<&str> = db
         .building_levels
         .iter()

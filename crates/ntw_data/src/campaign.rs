@@ -79,7 +79,8 @@ db_record! {
         group: Option<String>,
         /// #2: an optional number (`0` sAdmin, `1` sArmy, `2` tFactory), parsed into chain record +0x14
         /// (`0x004F3720`: empty = 0; builder `0x00E55C30`, CONFIRMED; record +0x18 is the #3 category enum).
-        /// The sabotage chance reads it.
+        /// The sabotage chance reads it, and the capture preview `0x00B14930` damages on occupation only
+        /// the buildings whose chain has 0 here (`sArmy` 1 and `tFactory` 2 are spared; CONFIRMED use).
         class_number: Option<String>,
         /// #3: the chain's category (`military`, `money`, `government`, ...).
         category: Option<String>,
@@ -727,24 +728,6 @@ db_record! {
 }
 
 db_record! {
-    /// `building_chains` (`sooo`, 48 rows): a building chain. Row reader `0x00E550D0`: #2 is also
-    /// parsed as an integer into the row's +0x18 (CONFIRMED from the reader; empty → 0), which the chain
-    /// record builder `0x00E55C30` copies to chain record +0x14 (record +0x18 holds the #3 category enum). The capture
-    /// preview `0x00B14930` damages on occupation only the buildings whose chain has 0 there
-    /// (`sArmy` 1 and `tFactory` 2 are spared; CONFIRMED use).
-    pub struct BuildingChainRecord in "building_chains", key = key {
-        /// #0 H: chain key, e.g. `sAdmin`.
-        key: String,
-        /// #1: the chain's group (`enlightenment`, `military`, `industry`, ...).
-        group: Option<String>,
-        /// #2: a small integer as text (`0` sAdmin, `1` sArmy, `2` tFactory; empty elsewhere).
-        kind: Option<String>,
-        /// #3: the chain's category (`government`, `military`, `money`, ...).
-        category: Option<String>,
-    }
-}
-
-db_record! {
     /// `unit_stats_naval` (121 columns, file v2; row reader `0x00F05BA0`): per ship type. Only a few columns
     /// have known meanings (the naval autoresolve inputs, CAMPAIGN_FIDELITY.md §Naval autoresolve); the numbered
     /// fields keep the raw 32 bits (some hold floats: use `f32::from_bits`).
@@ -1033,8 +1016,6 @@ pub struct CampaignTables {
     pub message_event_strings: Table<MessageEventStringRecord>,
     /// `unit_stats_naval`.
     pub naval_stats: Table<NavalStatsRecord>,
-    /// `building_chains`.
-    pub chains: Table<BuildingChainRecord>,
     /// `building_chain_to_slots`.
     pub chain_slots: Table<BuildingChainSlot>,
     /// `building_chains`.

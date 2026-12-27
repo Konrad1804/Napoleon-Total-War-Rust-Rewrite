@@ -362,7 +362,6 @@ fn load_campaign(vfs: &Loader) -> Result<crate::campaign::CampaignTables, DataEr
         // Only the campaign event messages read it (no row: the exe posts no message).
         message_event_strings: load_optional(vfs)?,
         naval_stats: load(vfs)?,
-        chains: load(vfs)?,
         chain_slots: load(vfs)?,
         building_chains: load(vfs)?,
         tax_levels: load(vfs)?,
