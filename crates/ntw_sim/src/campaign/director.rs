@@ -1252,7 +1252,7 @@ impl CampaignModel {
     ///   and a re-emergence writes neutral, war, protectorate or patron over stances the faction's
     ///   destruction had already set to neutral, never allied.)
     /// * a save without the out-of-game flag (`out_of_game: None`) has it derived by the startpos
-    ///   rule ([`Self::in_the_game`], [`Self::out_of_game_by_startpos_rule`]): an ally the exe keeps
+    ///   rule, here and by the load's fill ([`Self::fill_out_of_game_flags`]): an ally the exe keeps
     ///   in the game against that rule (one that started without a region and later lost every
     ///   character holding no post) comes back off the list.
     pub fn rebuild_stored_ally_lists(&mut self) -> usize {

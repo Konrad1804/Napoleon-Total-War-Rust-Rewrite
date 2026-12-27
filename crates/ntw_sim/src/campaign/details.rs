@@ -300,8 +300,8 @@ pub struct FactionDetails {
     /// The `FACTION` bool faction +0x824: the faction is out of the game (CONFIRMED: the loader
     /// reads it at `0x0087B4CC`..`0x0087B4D5`, right before the u32 +0x828; the destruction
     /// `0x008AB6C0` sets it, [`CampaignModel::destroy_faction_by`](super::CampaignModel::destroy_faction_by)).
-    /// Set at the start for the factions that only emerge later. `None` when not loaded (an own
-    /// save from before the flag was kept).
+    /// Set at the start for the factions that only emerge later. `None` when the file lacks it (an
+    /// own save from before the flag was kept), until the load fills it ([`CampaignModel::fill_out_of_game_flags`](super::CampaignModel::fill_out_of_game_flags)).
     #[cfg_attr(feature = "serde", serde(default))]
     pub out_of_game: Option<bool>,
     /// `FACTION` #62 bool, faction +0x924: the faction destroyed another since its last turn end, the flag

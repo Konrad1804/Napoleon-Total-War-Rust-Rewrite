@@ -943,7 +943,7 @@ impl CampaignModel {
     pub fn refresh_population_factors(&mut self) {
         // In any order: both passes walk the faction region list (`0x008F1FB3`, `0x008E1040`), but each region's
         // factors read only that region's own state, which no other region's refresh writes.
-        // The faction set once per refresh: `in_the_game` may scan every region and character (old saves).
+        // The faction set once per refresh: `in_the_game` may scan every region and character (a model without the flags).
         let listed: BTreeSet<FactionId> =
             self.world.factions.keys().copied().filter(|&f| self.in_the_game_with_record(f)).collect();
         // Each region's classes store their happiness slots and sums too (`0x00AA9C10` → `0x008EDF70`,

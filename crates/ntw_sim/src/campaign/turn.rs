@@ -258,8 +258,8 @@ impl CampaignModel {
     /// every faction) but `0x008BC650` skips its settle, its regions' round end, construction,
     /// relationships and research there ([`Self::in_the_game_with_record`], [`economy::settle_round`];
     /// its trade routes still accumulate). The rebels (world +0x1C, after the list) are never tested: they always take turns. A save of
-    /// ours from before the flag was kept has no +0x824: then `in_the_game` derives it by the exe's
-    /// startpos rule ([`Self::out_of_game_by_startpos_rule`]). Not modelled: the exe also
+    /// ours from before the flag was kept has no +0x824: its load fills it by the exe's startpos rule
+    /// ([`Self::fill_out_of_game_flags`]). Not modelled: the exe also
     /// passes over a faction whose byte +0x93C is set, a flag no byte store in the exe writes
     /// (UNKNOWN meaning, never seen set).
     pub fn takes_turns(&self, f: FactionId) -> bool {

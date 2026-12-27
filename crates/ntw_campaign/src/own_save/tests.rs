@@ -183,6 +183,23 @@ fn a_made_up_campaign_round_trips() {
     assert_eq!(loaded.camera, None);
 }
 
+/// A save without the out-of-game flags loads with them filled, and writing that load again keeps them;
+/// a carried flag loads as it is.
+#[test]
+fn a_load_fills_missing_out_of_game_flags_and_they_round_trip() {
+    let db = ntw_data::GameDatabase::test_fixture();
+    let mut model = made_up_model();
+    // Against the rule (A holds regions): a carried flag is not recomputed.
+    model.world.faction_details.entry(A).or_default().out_of_game = Some(true);
+    let data = SaveData { human: "made_up_a".into(), model, rebel_faction: None, script_values: Vec::new(), restricted_units: Vec::new(), camera: None };
+    let loaded = read(&write(&info(), &data).expect("write"), &db).expect("load").model;
+    let flags = |m: &CampaignModel| [A, B].map(|f| m.world.faction_details.get(&f).and_then(|d| d.out_of_game));
+    assert_eq!(flags(&loaded), [Some(true), Some(false)]);
+    let again = SaveData { model: loaded, ..data };
+    let (_, back) = read_parts(&write(&info(), &again).expect("write")).expect("read");
+    assert_eq!(flags(&back.model), [Some(true), Some(false)]);
+}
+
 /// The header file read takes only the head (magic, version, length, header) off a reader, not the body;
 /// another file gives `None` and one cut short in its header reads as truncated.
 #[test]
