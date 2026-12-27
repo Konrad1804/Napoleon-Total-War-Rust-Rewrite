@@ -138,11 +138,11 @@ Code: `ntw_formats::battle_terrain` (+ `tga`, `xml`), `napoleon::terrain` (`--ba
 - Terrain colour: `colour_map_near` from `fx\terrain_shared.fx_fragment` (shipped HLSL text). The real battle
   terrain technique is not in `fx\` (probably inside the exe) — renderer is PROVISIONAL.
 - Maps are found by scanning the VFS for `battleterrain\presets\*\definition.xml`, so a mod pack adding a preset
-  folder appears automatically. The original's own lookup (which DB table names a battle's preset) is UNKNOWN.
+  folder appears automatically. How the original picks the map of a campaign battle: §11.
 
 Open questions for Ghidra: heightfield loader formula and sample→world orientation; ground-type index names;
 meaning of `bmd_type`/`additive_type`/`terrain_type`, the building F32, tree I32/U8; euler order of
-`light_direction`; the battle terrain shader (detail/blend/cliff/rock maps); how a battle picks its preset.
+`light_direction`; the battle terrain shader (detail/blend/cliff/rock maps). (How a battle picks its preset: §11.)
 
 ## 9. Trees (battlefield worker, 2026-10-03)
 Code: `ntw_formats::vegetation`, `napoleon::terrain::trees` (+ `trees.wgsl`). Probe: `cargo run -p ntw_formats --example
@@ -204,3 +204,154 @@ detail/blend/cliff/rock maps (not in `fx\`: `battlefieldterrain.fx` is an empty 
   per-man clip alternatives; tree normal maps / lighting from the `.environment`.
 - Audio hook spots: shots are `Battle::volleys` (copied into `VolleyFx` in `battle::tick_battle`); impacts = a volley's
   `kills` at its target. A sound system can read `VolleyFx` there without touching the model.
+
+## 11. How a campaign land battle gets its battlefield (static trace, 2026-12-27)
+Evidence: decompiled exe plus the shipped files, no debugger. CONFIRMED = read directly in the code or the data. The decompiler
+drops some `this` pointers and stack arguments; what rests on filling those gaps is INFERRED. Float constants marked "not read" have
+no known value yet.
+
+**Short answer.** Vanilla uses no preset for a campaign battle: the only code found that fills the two preset lists is a campaign
+script call (scanned: `0x00860000..0x00AC0000`; that nothing else fills them is INFERRED), and the shipped scripts pass nothing (CONFIRMED). Every campaign battle is assembled from tiles, chosen by position, battle type, attack
+direction, climate and season. The preset maps serve historical, multiplayer and custom battles.
+
+### 11.1 Callers of the map builder `0x008C33F0` (CONFIRMED)
+Found by a scan of `0x00860000..0x00AC0000`; callers outside that range were not searched.
+- `0x008C4E50`: starts the real battle of the battle sequence. Passes the battle position (sequence `+0x40/+0x44`, fixed point ×
+  2^-20), a unit vector between two map positions (INFERRED: from one army to the other), the battle type (`+0x60`), a sea flag, and
+  a 0..3 roll. It skips the builder when the sequence byte `+0x5C` is set (meaning UNKNOWN).
+- `0x0094EF50` and `0x0094F750`: developer tools at a given point with a constant direction. The second saves the result as
+  `BattleTerrain/Presets/Campaign_Battle_at_<x>_<y>`.
+
+### 11.2 The two preset lists
+- `0x009D52E0` searches one list and returns the first entry whose squared distance to the battle is ≤ its stored squared radius.
+  Entry (0x18 bytes): x, y, radius², map name. List `+0x30/+0x34` for ordinary battles, `+0x40/+0x44` for types 3..9. CONFIRMED.
+- Filled by `0x009C8FA0` (append, a flag picks the list), called from the script binding `0x009775E0`, which squares the radius.
+  The call chain is CONFIRMED. A scan of `0x00860000..0x00AC0000` finds no other caller of it or of its append helper `0x00A1AC50`;
+  that there is none in the rest of the exe is INFERRED.
+  Emptied by name through `0x00977690` → `0x00A1D060` (CONFIRMED).
+- These are `game_interface:add_custom_battlefield` / `remove_custom_battlefield` (both names sit in the exe's binding table at
+  `0x01458068` / `0x01458070`; which handler belongs to which name is INFERRED from what the handlers do). Script arguments in
+  order: x, y, radius, map name, fort/settlement flag (INFERRED from the read order; the shipped call passes five).
+- The only shipped caller is `episodicscripting.lua` in data.pack: it loops over the campaign's `Battlefield` table, and that table
+  is `{ }` for all 8 campaigns (CONFIRMED). The four DarthMod campaign packs of this install are empty too. The loop is outside the
+  `is_new_game()` branch but inside `if not m_saved_state`: it runs for new and loaded games, and not when the script restores the
+  UI state it saved on leaving the campaign. That the lists are not in the save game is INFERRED.
+- Not the source: `famous_battle_pools` (49 rows: id, x, y, radius, title). `0x008E0180` reads it for another list; it has titles,
+  no map names. `campaign_map_famous_battles` has 0 rows, and `FAMOUS_BATTLE_BLOCK` (`MARKER_MANAGER`) has 0 items in every
+  startpos.
+- On a hit, `0x008C3290` makes a generator input that only names the preset, with climate, season and seeds (§11.6).
+
+### 11.3 Climate and season (`0x008C45C0`)
+- Climate: the byte at the battle position in one of two `climate_map` grids, land or sea by the sea flag (`0x00A8BEA0` /
+  `0x00AA91C0`); no hit falls back to the theatre centre, then to the first `climates` row. CONFIRMED. The grids are `regions.esf`
+  `theatres/climate_map` (first land, second sea) with names from `climate_indices` (INFERRED: two u8 grids of climate codes per
+  theatre). Row 0 is the **south** edge (CONFIRMED on the europe land grid, read at the region label points: Finland and Moscow come
+  out boreal, Spain and Greece mediterranean, Bavaria and Bohemia central humid; read the other way round Greece is boreal). Trap:
+  the sea and some coasts carry `lc_am_desert` as filler (label points of Portugal, Sicily, Corsica, Holland, East Prussia).
+- Season: the campaign's season, codes 0 summer, 1 winter, 2 spring, 3 autumn (`0x00F55970`). Then the snow mask `<map
+  folder>\snow\<Season>.dds` is read at the position (2 × 2 texels, mean of one byte channel). Mean above 0.5 → winter battlefield.
+  Winter without that snow → **autumn** battlefield. CONFIRMED (0.5 = `0x01318038`). Shipped: `display\snow\winter.dds` for europe,
+  italy, spain and tut; egypt has none, so no snow there (INFERRED: "map folder" is the `display` folder).
+- The 0..3 roll of `0x008C4E50` (one campaign-RNG step, high 16 bits × 4 / 65535, capped at 3) goes along as a variation number
+  (input `+0x24`). Use UNKNOWN.
+
+### 11.4 Template type and template
+Type folder by battle type, `0x008C7520` (CONFIRMED; the names match `ntw_sim` `BattleType`):
+
+| type | folder under `BattleTerrain/templates/` |
+|---|---|
+| 0 land normal | `normal`; near a settlement `unfortified_settlement_normal`; near a region slot `region_slot_normal` |
+| 1 / 2 | `ambush` / `bridge` |
+| 3 / 4 / 5 | `fort_standard` / `fort_sally_out` / `fort_siege_relief` |
+| 6 / 7 / 8 | `fortified_settlement_standard` / `_sally_out` / `_siege_relief` |
+| 9 | `unfortified_settlement_normal`, or `unfortified_settlement_sally_out` when the caller's flag is set |
+| 10 | `region_slot_normal` |
+| 11 / 12 / 13 | `naval_normal` / `naval_blockade_breakout` / `naval_blockade_relief` |
+
+- The flag for type 9: `0x008C4E50` sets it when a count reached through the attacked settlement (`0x00B3F7C0`) is below 1. Meaning
+  UNKNOWN.
+- "Near" for type 0: the builder takes the closest object of each of two kinds in a box of ± 4 × the battlefield's campaign size,
+  and the closer of the two decides, if it is within a radius kept at `+0x5C` of a settings object (not read). Kind A gives code 3
+  (settlement). Kind B gives 1, 2 or 4 by flag bytes `+0x3C..+0x3F` of its building row (region slot). Code 0 or 5 = `normal`. That
+  A is settlements and B region slots is INFERRED from the folders they lead to. So type 0 close to a town does not use the plain
+  templates.
+- Inside the folder one sub-folder is picked at random with a seed made only of the map cell: `row × 0x2000 + column` of the window
+  corner (battle cell − 32 on both axes, §11.5), one MS LCG step, high 16 bits modulo the count. A draw ≤ 65535 mod count is thrown
+  away and redrawn. Same place and type → same template. An empty folder means `default`. CONFIRMED. Shipped counts: normal 17,
+  ambush 7, bridge 7, region_slot_normal 16, unfortified normal 12 and sally 12.
+- The direction vector becomes a quarter turn: |x| > |y| gives 1 for positive x, else 3; otherwise (ties too) 0 for positive y, else
+  2. "Positive" is above `0x0131A7A4` (not read, INFERRED 0). The three masks are turned by it. CONFIRMED.
+- Built-up density 0..1: half the sum of 15 / d² (`0x01325D44`; d² at least 0.1) over the nearby kind A objects, cut at 1, 0 for
+  types 3..8. INFERRED: drives farms.
+- `climate_to_tilesets` (2 rows, `lc_desert` and `lc_sand_desert` → `desert`) replaces a default string for the climate. Where the
+  word ends up is UNKNOWN: the shipped tile folders are `generic` and `lc_desert`, none is called `desert`.
+
+### 11.5 From campaign map to tiles (`0x00FDD5C0`)
+- `campaign_maps\<map>\metadata.dat` (`MTGI`, u32 width, u32 height, one byte per cell; row 0 = north) holds a **terrain kind** per
+  cell. Codes from `0x00FDEEE0` (CONFIRMED): 0 plains, 1 hills_1, 2 hills_2, 3 hills_3, 4 mountains, 5 valleys, 6 sea, 7 cliffs, 8
+  roads, 9 rivers, 10 dunes, 11 coast, 12 beach, 13 wildcard, 14 custom, 15 ford, 16 bridge. This answers the open question in
+  `analysis/worker3/WORKER3_REPORT.md`.
+- Shipped content (CONFIRMED): europe has only 0 and 6 (plus 5 cells of 1), spain nearly the same. Italy and egypt have hills,
+  mountains and (egypt) dunes. So relief on European battlefields comes from the template, not from the map. `nap_tut` has no file;
+  the builder then takes `BattleTerrain/tiles/` instead.
+- A 64 × 64 window centred on the battle is cut out. Template `terrain.tga` (64 × 64, colour = kind) overrides it; the wildcard
+  colour lets the map kind through (INFERRED: white). A pixel colour that is not one of the 18 table colours, or has alpha 0, counts
+  as plains (`0x00FDEFC0`, CONFIRMED). Kind 9 in the map counts as plains. A map road stays only if the template has no road colour.
+- `attribute.tga` (64 × 64, 5 classes) and `deployment.tga` (128 × 128, 4 classes) go with it. Classes 1 and 2 of the latter become
+  the two sides' areas (red and blue; which is which is UNKNOWN). If it is missing, the areas start as two points next to the
+  centre.
+- Tile catalogue `tiles\metadata.idx` (CONFIRMED, reads to EOF): 295 records of three UTF-16 strings (tileset, kind, name) and two
+  i32 (size in cells, 1..8; −1 for the 3 reserved ones). Tilesets: `generic` 176 tiles, `lc_desert` 116.
+- Tiles are laid greedily: for each free cell take the tiles of its kind that fit the free run of equal cells, weight each (up to
+  its longer side squared), draw one, mark its cells; at most 10 passes. Then rivers and roads get straight / bend / T / ford /
+  bridge pieces. The far part is thinned: more than 8 cells from the centre plains and hills_1 get no tile, small tiles stop at 6.
+  Weights and river / road rules need their own trace (`0x00FDFFE0`, `0x00FDB460`, `0x00FDFBA0`, `0x00FDF980`). INFERRED in detail,
+  structure CONFIRMED.
+- One cell = 256 m (INFERRED: a 1-cell tile's settings say 256 m, and 64 cells give the 16,384 m of a preset's outer level). The
+  playable 2,048 m is then the central 8 × 8 cells. Land size 2,048 m is CONFIRMED; the sea size `0x013466C8` was not read.
+- The input also carries four 65 × 65 grids of a per-point campaign value (`0x00A88D20`). Their declared ground size is 1, 2, 4, 8 ×
+  the battlefield size, but the campaign area sampled is the battlefield box widened by 1, 2, 4, 8 × its campaign size on each side,
+  so 3, 5, 9, 17 × as wide (as decompiled in `0x008C33F0`; why the two differ is UNKNOWN). They index the
+  ground under the point (INFERRED: `campaign_ground_types`); 0x14 means outside.
+
+### 11.6 Seeds
+- Seed A (`+0xF4`): a hash of the rounded position: each axis × a scale, rounded, × 0.1, then the bit patterns of the two floats are
+  mixed. CONFIRMED in `0x008C33F0` (generated) and `0x008C3290` (preset). Generated map: map units × `0x01318060` = 10 (value from
+  UNITS_TERRAIN_FIDELITY.md), so battles that round to the same 0.1 map unit on both axes share the seed. Preset: raw fixed-point
+  position × `0x0135AF7C` (not read; INFERRED 10 × 2^-20, the same rounding). `0x00EAF550` reads seed A right before it calls the
+  layout `0x00FDD5C0`, so it seeds the tile layout (INFERRED: the decompiler drops the arguments).
+- Seed B (`+0xF8`): the high 16 bits of one step of the campaign RNG (world `+0xFB8`). CONFIRMED for a preset (`0x008C3290` →
+  `0x00E82B10`). For the generated map the RNG step is CONFIRMED, but that seeds A and B are the last two arguments of `0x00E82CA0`
+  (→ `+0xF4`, `+0xF8`) is INFERRED.
+- So a place gives the same template and layout every time, and seed B varies the rest per battle (INFERRED).
+- RNG steps seen: `0x008C4E50` takes one for the 0..3 roll, then the map builder one for seed B (none for seed B when `+0x5C` skips
+  the builder). CONFIRMED for these functions; that none of the other functions they call takes a step is INFERRED. The generator input is stored in the battle setup as the ESF
+  record `AUTO_GENERATOR_INPUT` (reader `0x00E81E40`), so a replay can rebuild the map.
+
+### 11.7 What to use until maps can be generated (our recommendation, PROVISIONAL, not original behaviour)
+- **bl-4, first version:** always `nap_mp_grassy_flatlands`. It is neutral ground, `lc_eu_central_humid`, summer, 2,048 m, with a
+  1v1 setup: two areas of 800 × 200 m, 800 m apart (CONFIRMED in its files). The function should already take position, battle type
+  and season, so callers do not change later. Climate is not readable in our code yet, so nothing better can be chosen honestly.
+- **As soon as `climate_map` is read (card gm-1):** pick by the climate at the battle position. All maps below are 2,048 m; climate
+  and season are from their `definition.xml` (CONFIRMED). Which map stands for which climate is our choice.
+
+| climate | preset | its own climate / season |
+|---|---|---|
+| `lc_eu_central_humid`, anything not listed | `nap_mp_grassy_flatlands` | same / summer |
+| `lc_eu_north_humid` | `nap_mp_prussian_hills` | same / autumn |
+| `lc_eu_north_s_arid` | `nap_mp_homestead` | same / summer |
+| `lc_eu_south_humid` | `nap_mp_twin_hills_[sa]` | same / summer |
+| `lc_eu_south_s_arid` | `nap_mp_five_hills_[sa]` | same / summer |
+| `lc_mediterranean`, `lc_am_desert` (coast filler) | `nap_mp_italian_grassland` | mediterranean / summer |
+| `lc_steppe` | `nap_mp_siberian_plateau` | same / summer |
+| `lc_desert`, `lc_sand_desert` | `nap_mp_syrian_ridge` | desert / summer |
+| `lc_tundra`, or a winter battlefield by the snow rule of §11.3 | `hb_austerlitz` | tundra / winter |
+
+- `lc_boreal` has only `nap_mp_coastal_[sa]` and `nap_mp_mountain`; both names promise awkward ground (not looked at), so use the
+  default. The brackets are part of the folder names. Do not use `hb_*` maps elsewhere: they are named places.
+- Before use, start each map once: that both sides deploy and the AI reaches the enemy was not tested here.
+
+### 11.8 Open
+The unread constants (settlement radius, campaign size `0x0135AF90`, sea size); the template colour table; tile weights;
+the `desert` string; seed B's and the variation's exact use; whether the preset sally flag (`+0xF0`, types 4 and 7) swaps the sides;
+how height tiles are blended (`alpha_map_0`), and the generated colour, trees and farms (`0x00EB4B10`).
