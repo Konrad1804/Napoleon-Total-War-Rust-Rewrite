@@ -370,7 +370,7 @@ fn zeal_counts_the_own_and_faction_bonus_only_where_the_feature_is_on() {
     assert_eq!(rank(&m, CharacterId(103)), 4);
     // The faction set's call leaves the faction term out.
     let own = super::effects::Effects::character_effects(&m, CharacterId(103));
-    assert_eq!(super::agents::rank_original(&m, CharacterId(103), &super::effects::OwnEffects::held(&own), false), 3);
+    assert_eq!(super::agents::rank_original(&m, CharacterId(103), &|b| super::effects::OwnEffects::held(&own).get(b), false), 3);
 }
 
 /// polish72: the rank reads one bonus of the faction's sum without building it
@@ -408,35 +408,32 @@ fn one_faction_bonus_is_the_built_sums_value() {
 fn a_mod_rule_replaces_the_rank() {
     let mut m = rank_model(&ARMY_BONUSES);
     with_rank_trait(&mut m, 100, "command_land", 2);
-    let maker: crate::seam::Maker<super::seams::CharacterRank> = Arc::new(|_| Arc::new(|_: &CampaignModel, _: CharacterId, _: &super::effects::OwnEffects<'_>, _: bool| 7));
+    let maker: crate::seam::Maker<super::seams::CharacterRank> = Arc::new(|_| Arc::new(|_: &CampaignModel, _: CharacterId, _: &super::seams::BonusRead<'_>, _: bool| 7));
     Arc::make_mut(&mut m.rules).seams.character_rank.apply("test.seven", &maker);
     assert_eq!(rank(&m, CharacterId(100)), 7);
 }
 
-/// The rank was built from the character's whole effect set on every call; the set is now built only
-/// by a rank that reads one of its bonuses, and gives the same rank as a set held beforehand.
+/// The rank was built from the character's whole effect set on every call; it now reads single bonuses,
+/// builds no set, and gives the same rank as from a set held beforehand.
 #[test]
-fn the_rank_builds_the_own_set_only_when_it_reads_it() {
+fn the_rank_builds_no_own_set() {
     use super::effects::{Effects, OwnEffects};
+    let original = |m: &CampaignModel, c: CharacterId, own: &OwnEffects<'_>| super::agents::rank_original(m, c, &|b| own.get(b), true);
     let mut m = rank_model(&ARMY_BONUSES);
     with_rank_trait(&mut m, 100, "command_land", 2);
     army(&mut m, &["t_inf_rich", "t_inf_flag", "t_cav"]);
     let c = CharacterId(100);
-    // Commanding an army whose make-up earns a bonus: read, so built.
+    // Commanding an army whose make-up earns a bonus: read, still no set built.
     let own = OwnEffects::of(&m, c);
     assert!(!own.is_built());
-    assert_eq!(super::agents::rank_original(&m, c, &own, true), 2 + 1 + 2);
-    assert!(own.is_built());
-    let held = Effects::character_effects(&m, c);
-    assert_eq!(super::agents::rank_original(&m, c, &OwnEffects::held(&held), true), 2 + 1 + 2);
-    // The faction bonus's view reads the same rank and builds no set.
-    let own = OwnEffects::sources(&m, c);
-    assert_eq!(super::agents::rank_original(&m, c, &own, true), 2 + 1 + 2);
+    assert_eq!(original(&m, c, &own), 2 + 1 + 2);
     assert!(!own.is_built());
+    let held = Effects::character_effects(&m, c);
+    assert_eq!(original(&m, c, &OwnEffects::held(&held)), 2 + 1 + 2);
     // Without an army no bonus is read: the same trait, no set.
     m.world.forces.remove(&ForceId(1000));
     let own = OwnEffects::of(&m, c);
-    assert_eq!(super::agents::rank_original(&m, c, &own, true), 2);
+    assert_eq!(original(&m, c, &own), 2);
     assert!(!own.is_built());
 }
 
@@ -493,7 +490,7 @@ fn the_battle_card_reads_the_rank_through_its_seam() {
     with_rank_trait(&mut m, 100, "command_land", 2);
     m.world.forces.get_mut(&ForceId(1000)).unwrap().units[0].character = Some(CharacterId(100));
     assert_eq!(card(&m, 1000, 0).rank, rank(&m, CharacterId(100)));
-    let maker: crate::seam::Maker<super::seams::CharacterRank> = Arc::new(|_| Arc::new(|_: &CampaignModel, _: CharacterId, _: &super::effects::OwnEffects<'_>, _: bool| 7));
+    let maker: crate::seam::Maker<super::seams::CharacterRank> = Arc::new(|_| Arc::new(|_: &CampaignModel, _: CharacterId, _: &super::seams::BonusRead<'_>, _: bool| 7));
     Arc::make_mut(&mut m.rules).seams.character_rank.apply("test.seven", &maker);
     assert_eq!(card(&m, 1000, 0).army_general_rank(), Some(7));
 }
@@ -516,7 +513,7 @@ fn the_autoresolve_star_ratings_are_the_battle_cards_ranks() {
     assert_eq!(expected[0], rank(&m, CharacterId(100)));
     assert_eq!(ranks(&m), (expected.clone(), expected));
     // Through the rank seam (the one rank rule), for both resolvers.
-    let maker: crate::seam::Maker<super::seams::CharacterRank> = Arc::new(|_| Arc::new(|_: &CampaignModel, _: CharacterId, _: &super::effects::OwnEffects<'_>, _: bool| 7));
+    let maker: crate::seam::Maker<super::seams::CharacterRank> = Arc::new(|_| Arc::new(|_: &CampaignModel, _: CharacterId, _: &super::seams::BonusRead<'_>, _: bool| 7));
     Arc::make_mut(&mut m.rules).seams.character_rank.apply("test.seven", &maker);
     assert_eq!(ranks(&m), (vec![7, 7, 0], vec![7, 7, 0]));
 }
@@ -542,7 +539,8 @@ fn pend(m: &mut CampaignModel, attacker: u32, defender: u32, settlement: Option<
 
 /// Character `c`'s pending-battle bonus (the faction set's call).
 fn battle_bonus(m: &CampaignModel, c: i32) -> i32 {
-    super::agents::pending_battle_bonus(m, CharacterId(c), &super::effects::OwnEffects::of(m, CharacterId(c)), true)
+    let own = super::effects::OwnEffects::of(m, CharacterId(c));
+    super::agents::pending_battle_bonus(m, CharacterId(c), &|b| own.get(b), true)
 }
 
 /// `0x00A198D0` at `0x00A19B32`..`0x00A19C7F`: the stance bonus by the battle's type and the side he
@@ -597,7 +595,7 @@ fn the_land_attacker_adds_his_factions_attack_bonus() {
     pend(&mut m, 1000, 1001, None);
     assert_eq!(battle_bonus(&m, 100), 1 + 3);
     let own = super::effects::Effects::character_effects(&m, CharacterId(100));
-    assert_eq!(super::agents::pending_battle_bonus(&m, CharacterId(100), &super::effects::OwnEffects::held(&own), false), 1);
+    assert_eq!(super::agents::pending_battle_bonus(&m, CharacterId(100), &|b| super::effects::OwnEffects::held(&own).get(b), false), 1);
     // As the defender he gets only his own defence.
     pend(&mut m, 1001, 1000, None);
     assert_eq!(battle_bonus(&m, 100), 2);
