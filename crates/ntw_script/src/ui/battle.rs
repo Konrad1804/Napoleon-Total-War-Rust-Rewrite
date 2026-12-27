@@ -13,7 +13,7 @@
 use mlua::{Function, Lua, Table, Value};
 
 use super::UiScriptHost;
-use super::shortcuts::{EngineComponent, FrameKeys, ShortcutMachine};
+use super::shortcuts::{EngineComponent, FrameKeys, ShortcutMachine, ShortcutTarget};
 use crate::ScriptSource;
 
 const BATTLE_PRELUDE: &str = include_str!("battle_prelude.lua");
@@ -248,6 +248,38 @@ pub fn keys(host: &UiScriptHost, machine: &mut ShortcutMachine, keys: FrameKeys,
             super::host::log(host.inner(), format!("ERROR in the card manager shortcut {func}: {e}"));
         }
     });
+}
+
+/// One frame's shortcut poll without a battle HUD (it failed to load): only the camera's bindings
+/// act, as no component can take the others and nothing can lock the input layer.
+pub fn camera_keys(machine: &mut ShortcutMachine, keys: FrameKeys, camera: &mut dyn FnMut(&str, f32)) {
+    machine.poll(&|k| keys.down.contains(&k), keys.held, keys.time, &mut CameraOnly(camera));
+}
+
+/// The shortcut target of [`camera_keys`].
+struct CameraOnly<'a>(&'a mut dyn FnMut(&str, f32));
+
+impl ShortcutTarget for CameraOnly<'_> {
+    fn registered(&self, component: &str) -> bool {
+        component == CAMERA_COMPONENT
+    }
+    fn unlocked(&self, _: &str) -> bool {
+        true
+    }
+    fn ready(&self, _: &str) -> bool {
+        true
+    }
+    fn press(&mut self, _: &str, func: &str, time: f32) {
+        (self.0)(func, time);
+    }
+    fn release(&mut self, _: &str, _: &str) {}
+    fn stolen(&self, _: &str) -> bool {
+        false
+    }
+    fn each_stolen_key(&self, _: &mut dyn FnMut(&str)) {}
+    fn send_stolen(&mut self, _: &[&str], _: bool) -> bool {
+        false
+    }
 }
 
 /// Writes the whole snapshot into `__battle` (read by the `BattleUI.*` functions and card
@@ -813,6 +845,26 @@ mod tests {
         let log = host.take_log();
         assert_eq!(log.iter().filter(|l| l.contains("UNKNOWN card manager shortcut select_next")).count(), 1, "{log:#?}");
         assert!(!log.iter().any(|l| l.starts_with("ERROR")), "{log:#?}");
+    }
+
+    /// Without a HUD only the camera's bindings act, pressed as the HUD poll presses them.
+    #[test]
+    fn camera_keys_work_without_a_hud() {
+        use ntw_formats::default_keys::{Binding, Bindings, KeySlot, Modifier};
+        let bind = |component: &str, func: &str, key: &str, repeating| Binding {
+            component: component.into(),
+            func: func.into(),
+            keys: vec![KeySlot { key: key.into(), modifier: Modifier::None }],
+            repeating,
+            ..Binding::default()
+        };
+        let mut machine = ShortcutMachine::new(Bindings(vec![bind(CAMERA_COMPONENT, "camera_forward", "W", true), bind("root", "toggle_pause", "P", false)]));
+        let mut presses = Vec::new();
+        for _ in 0..2 {
+            let keys = FrameKeys { down: &["W", "P"], held: Default::default(), time: 0.1 };
+            camera_keys(&mut machine, keys, &mut |f, t| presses.push((f.to_owned(), t)));
+        }
+        assert_eq!(presses, vec![("camera_forward".to_owned(), 0.1); 2]);
     }
 
     /// `BattleUI.SetSelectionProxy(unit, on)` (`0x005D3430`) reaches the engine as the tracking

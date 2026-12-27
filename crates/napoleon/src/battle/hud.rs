@@ -60,9 +60,12 @@ pub struct BattleHud {
     loc: Localisation,
     /// The per-frame steps whose error was logged.
     frame_errors: FrameErrors,
-    /// The battle mode's bindings of `text/default_keys.xml` and their state ([`keys`]).
-    shortcuts: ShortcutMachine,
 }
+
+/// The battle mode's bindings of `text/default_keys.xml` and their state ([`keys`]); not part of
+/// [`BattleHud`], so the camera keys work when the HUD failed to load.
+#[derive(Resource)]
+pub struct BattleShortcuts(ShortcutMachine);
 
 /// The per-frame HUD steps (model → HUD). A step that fails fails every frame, so each logs its
 /// first error only.
@@ -127,8 +130,14 @@ const PANELS: [&str; 9] = [
 pub fn enter(world: &mut World) {
     world.init_resource::<HudPointer>();
     let dir = crate::config::game_data_dir();
-    let (Ok(vfs), Ok(assets_vfs), Ok(source), Ok(source2)) =
-        (Vfs::open_install(&dir), Vfs::open_install(&dir), ScriptSource::from_install(&dir), ScriptSource::from_install(&dir))
+    let Ok(vfs) = Vfs::open_install(&dir) else {
+        warn!("Battle HUD: install not readable");
+        return;
+    };
+    // Before anything else can fail: the camera keys need only the bindings.
+    world.insert_resource(BattleShortcuts(crate::shortcut_keys::mode_shortcuts(&vfs, "battle")));
+    let (Ok(assets_vfs), Ok(source), Ok(source2)) =
+        (Vfs::open_install(&dir), ScriptSource::from_install(&dir), ScriptSource::from_install(&dir))
     else {
         warn!("Battle HUD: install not readable");
         return;
@@ -163,7 +172,6 @@ pub fn enter(world: &mut World) {
         .and_then(|s| s.battle_key.clone())
         .and_then(|k| loc.get(&format!("battles_localised_name_{k}")).map(str::to_owned))
         .unwrap_or_default();
-    let shortcuts = crate::shortcut_keys::mode_shortcuts(&vfs, "battle");
     let mut hud = BattleHud {
         host,
         screen,
@@ -180,7 +188,6 @@ pub fn enter(world: &mut World) {
         battle_name,
         loc,
         frame_errors: FrameErrors::default(),
-        shortcuts,
     };
     if let Some(sim) = world.get_resource::<BattleSim>()
         && let Err(e) = write_facts(&mut hud, sim, &world.resource::<GameData>().db)
@@ -379,17 +386,19 @@ fn write_facts(hud: &mut BattleHud, sim: &BattleSim, db: &ntw_data::GameDatabase
 /// `OnShortcut` (root.lua's `escape_menu`, P `toggle_pause`, CTRL+T `cycle_battle_speed`, T
 /// `fire_at_will_toggle`, R `battle_land_toggle_run`, ...), whose `BattleUI.*` requests [`frame`]
 /// applies the same frame; a camera binding goes to [`super::view::CameraKeys`]; a key a component
-/// stole goes to its `OnKey`. The press time is the real frame time capped at 0.3 s
+/// stole goes to its `OnKey`. Without a HUD (it failed to load) the camera's bindings still act
+/// ([`ui_battle::camera_keys`]). The press time is the real frame time capped at 0.3 s
 /// ([`crate::shortcut_keys::MAX_FRAME_TIME`]). Harness runs ignore the keyboard.
 pub fn keys(
     hud: Option<NonSendMut<BattleHud>>,
+    shortcuts: Option<ResMut<BattleShortcuts>>,
     held: Res<ButtonInput<KeyCode>>,
     time: Res<Time<Real>>,
     harness: Option<Res<crate::frontend::AutoScreenshot>>,
     mut camera: ResMut<super::view::CameraKeys>,
     mut buf: Local<(crate::shortcut_keys::KeysDown, Vec<&'static str>)>,
 ) {
-    let Some(mut hud) = hud else { return };
+    let Some(mut shortcuts) = shortcuts else { return };
     if harness.is_some() || super::view::camera_harness_run() || ai_shot_run() {
         return;
     }
@@ -397,9 +406,14 @@ pub fn keys(
     down.rewind(held.get_pressed().copied(), &[]);
     down.names_into(names);
     let keys = FrameKeys { down: names.as_slice(), held: down.modifiers(), time: time.delta_secs().min(crate::shortcut_keys::MAX_FRAME_TIME) };
-    let hud = &mut *hud;
-    ui_battle::keys(&hud.host, &mut hud.shortcuts, keys, &mut |func, t| camera.press(func, t));
-    log_errors(&hud.host);
+    let mut press = |func: &str, t: f32| camera.press(func, t);
+    match &hud {
+        Some(hud) => {
+            ui_battle::keys(&hud.host, &mut shortcuts.0, keys, &mut press);
+            log_errors(&hud.host);
+        }
+        None => ui_battle::camera_keys(&mut shortcuts.0, keys, &mut press),
+    }
 }
 
 /// Every frame: model → HUD, phase popups, pointer → HUD, HUD requests → model.
@@ -734,6 +748,7 @@ pub fn redraw(
 /// Leaving the battle: drop the HUD.
 pub fn leave(world: &mut World) {
     world.remove_non_send::<BattleHud>();
+    world.remove_resource::<BattleShortcuts>();
     world.remove_resource::<UiAssets>();
 }
 
