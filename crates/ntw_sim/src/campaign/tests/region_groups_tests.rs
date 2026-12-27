@@ -103,7 +103,7 @@ fn a_region_worth_takes_the_evaluators_personality() {
     let key = "COMPOSITE_VALUE_ANALYSER_REGION_GROUP_SPLIT_MULTIPLIER";
     p.by_key.entry("default".into()).or_default().insert(key.into(), 1.5);
     p.by_key.entry("made_up_a".into()).or_default().insert(key.into(), 1.8);
-    rules.ai_personalities = p;
+    rules.ai_personalities = p.into();
     m.rules = Arc::new(rules);
     m.world.ai_keys.insert(A, FactionAiKeys { personality: "made_up_a".into(), ..Default::default() });
     assert_eq!(m.region_deal_worth(RegionId(2), B, B), split(1.5), "B runs the default");

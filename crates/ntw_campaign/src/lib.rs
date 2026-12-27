@@ -92,7 +92,7 @@ use ntw_sim::campaign::{CampaignModel, FactionId, TurnState};
 use ntw_sim::rng::CaRng;
 
 pub use error::{LoadError, LoadWarning};
-pub use rules::{ai_personalities_from_db, rules_from_db};
+pub use rules::rules_from_db;
 
 
 use fields::{array, child, date, rec_at, str_at, u32_at};

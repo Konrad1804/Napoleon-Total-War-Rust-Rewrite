@@ -96,15 +96,16 @@ fn negative_treasuries(m: &CampaignModel, human: FactionId) -> Vec<String> {
 fn ai_tables_load_from_the_install() {
     let Some(f) = fixture() else { return };
     let d = &f.data;
-    assert_eq!(d.personalities.default, "default");
-    assert_eq!(d.tunable("default", "BASIC_SPENDING_BIAS_CONSTRUCTION"), Some(0.25));
-    assert_eq!(d.tunable("eur_france", "BASIC_SPENDING_BIAS_CONSTRUCTION"), Some(0.25), "falls back to default");
-    assert_eq!(d.tunable("eur_france", "LOOT_SETTLEMENT_BASE_CHANCE"), Some(0.0), "overlay wins");
+    let p = &f.model.rules.ai_personalities;
+    assert_eq!(p.default, "default");
+    assert_eq!(p.tunable("default", "BASIC_SPENDING_BIAS_CONSTRUCTION"), Some(0.25));
+    assert_eq!(p.tunable("eur_france", "BASIC_SPENDING_BIAS_CONSTRUCTION"), Some(0.25), "falls back to default");
+    assert_eq!(p.tunable("eur_france", "LOOT_SETTLEMENT_BASE_CHANCE"), Some(0.0), "overlay wins");
     assert_eq!(d.managers["nap_eur_full"]["EXPANSION_BEHAVIOUR"], 3000.0);
     assert!(d.unit_balances.len() >= 10);
-    let cfg = FactionAiConfig::resolve(d, "eur_napoleon", "france");
+    let cfg = FactionAiConfig::resolve(d, p, "eur_napoleon", "france");
     assert_eq!((cfg.manager.as_str(), cfg.personality.as_str()), ("nap_eur_france", "eur_france"));
-    let cfg = FactionAiConfig::resolve(d, "eur_napoleon", "prussia");
+    let cfg = FactionAiConfig::resolve(d, p, "eur_napoleon", "prussia");
     assert_eq!((cfg.manager.as_str(), cfg.personality.as_str()), ("nap_eur_full", "default"));
 }
 
@@ -114,7 +115,7 @@ fn ai_tables_load_from_the_install() {
 fn the_default_personality_has_the_capture_tunables() {
     let Some(f) = fixture() else { return };
     let p = &f.model.rules.ai_personalities;
-    assert_eq!(p, &f.data.personalities, "one table");
+    assert!(Arc::ptr_eq(p, &AiWorld::from_model(&f.model).personalities), "one table");
     // Vanilla `campaign_ai_personality_junctions`, in percent (CONFIRMED: the install's data; the exe scales
     // them by 0.01 at load, `0x00DDFFB0`): base, expenditure pct, economic, diplomatic, grouping, never-loot
     // floor, always-loot ceiling.
@@ -329,7 +330,7 @@ fn ai_keys_come_from_the_startpos() {
     eprintln!("managers in the eur startpos: {managers:?}");
     let full: Vec<(&String, &str)> = f.keys.iter().filter(|(_, k)| !k.manager.contains("maintainance")).map(|(f, k)| (f, k.personality.as_str())).collect();
     eprintln!("not maintainance: {full:?}");
-    let cfg = FactionAiConfig::resolve_with(&f.data, "eur_napoleon", "britain", f.keys.get("britain"));
+    let cfg = FactionAiConfig::resolve_with(&f.data, &f.model.rules.ai_personalities, "eur_napoleon", "britain", f.keys.get("britain"));
     assert_eq!(cfg.manager, f.keys["britain"].manager);
 }
 

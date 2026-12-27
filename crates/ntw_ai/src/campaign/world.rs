@@ -3,6 +3,8 @@
 //! The AI reads the model only through this snapshot, so a different model version (e.g. the
 //! campaign-play turn loop's) needs only a new `from_model` adapter, not a new AI.
 
+use std::sync::Arc;
+use ntw_sim::campaign::personalities::AiPersonalities;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ntw_sim::campaign::rules::TaxClass;
@@ -188,6 +190,9 @@ pub struct AiArmy {
 /// The snapshot.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct AiWorld {
+    /// The personalities and their tunables: the model's table itself
+    /// ([`CampaignRules::ai_personalities`](ntw_sim::campaign::CampaignRules::ai_personalities)).
+    pub personalities: Arc<AiPersonalities>,
     /// Factions.
     pub factions: BTreeMap<FactionId, AiFaction>,
     /// Regions.
@@ -253,7 +258,7 @@ impl AiWorld {
     /// regions only (each needs the region's effect set), or of every region with `None`.
     pub fn from_model_for(m: &CampaignModel, faction: Option<FactionId>) -> Self {
         let w = &m.world;
-        let mut out = AiWorld { move_cost_per_unit: m.rules.road_cost(0), max_units_per_army: m.max_units(false), ..Default::default() };
+        let mut out = AiWorld { personalities: m.rules.ai_personalities.clone(), move_cost_per_unit: m.rules.road_cost(0), max_units_per_army: m.max_units(false), ..Default::default() };
         let has_rules = !m.rules.buildings.is_empty() || !m.rules.units.is_empty();
         // The effect sums, once for the whole snapshot.
         let fx = has_rules.then(|| ntw_sim::campaign::effects::Effects::compute(m));

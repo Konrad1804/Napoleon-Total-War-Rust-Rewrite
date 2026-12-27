@@ -205,7 +205,7 @@ pub fn rules_from_db(db: &GameDatabase, campaign: &str) -> CampaignRules {
         })
         .collect();
     r.director.no_rival_keys = vec![NO_RIVAL_FACTION.to_owned()];
-    r.ai_personalities = ai_personalities_from_db(db);
+    r.ai_personalities = std::sync::Arc::new(ai_personalities_from_db(db));
     warn_missing_capture_tunables(&r.ai_personalities);
     // A repeated key keeps the last row, as the original: its table build (`0x00F7AA60`, overrides
     // `0x00F7A6E0`) keeps every row and inserts each row index into the key map with `0x007C7A60`, which
@@ -408,7 +408,7 @@ pub fn rules_from_db(db: &GameDatabase, campaign: &str) -> CampaignRules {
 /// junction rows apply to every record (pass 1), every other row only to a record not flagged default (pass 2,
 /// `0x00DD5996`). So a later record flagged default keeps none of its own rows (it reads the default's values)
 /// and a row naming no record applies to none; each is logged once per load.
-pub fn ai_personalities_from_db(db: &GameDatabase) -> ntw_sim::campaign::personalities::AiPersonalities {
+fn ai_personalities_from_db(db: &GameDatabase) -> ntw_sim::campaign::personalities::AiPersonalities {
     let c = &db.campaign;
     let mut p = ntw_sim::campaign::personalities::AiPersonalities::default();
     let mut extra_defaults = std::collections::BTreeSet::new();

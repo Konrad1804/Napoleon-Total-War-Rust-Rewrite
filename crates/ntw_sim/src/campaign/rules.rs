@@ -329,7 +329,7 @@ pub struct CampaignRules {
     /// The campaign AI's personalities and their tunables (`campaign_ai_personalities`,
     /// `campaign_ai_personality_junctions`), read by the model's AI rules ([`super::capture_ai`]) and the
     /// campaign AI.
-    pub ai_personalities: super::personalities::AiPersonalities,
+    pub ai_personalities: std::sync::Arc<super::personalities::AiPersonalities>,
     /// The campaign director's data ([`super::director`]): `cdir_configs` and its relation weights.
     pub director: super::director::DirectorRules,
     /// `trade_nodes` rows by node key: (commodity key, base volume, per extra ship, cap).

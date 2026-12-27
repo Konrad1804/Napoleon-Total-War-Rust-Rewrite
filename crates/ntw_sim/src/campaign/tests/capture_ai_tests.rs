@@ -23,7 +23,7 @@ fn model_with(tunables: &[(&str, f32)]) -> CampaignModel {
     let mut rules = (*m.rules).clone();
     let mut p = AiPersonalities { default: "default".into(), ..Default::default() };
     p.by_key.entry("default".into()).or_default().extend(tunables.iter().map(|&(k, v)| (k.to_owned(), v)));
-    rules.ai_personalities = p;
+    rules.ai_personalities = p.into();
     m.rules = Arc::new(rules);
     m
 }

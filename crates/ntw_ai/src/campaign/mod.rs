@@ -33,6 +33,7 @@ pub use ntw_sim::campaign::region_value;
 pub mod research;
 pub mod world;
 
+use ntw_sim::campaign::personalities::AiPersonalities;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ntw_sim::campaign::negotiation::NegotiationAction;
@@ -186,10 +187,10 @@ pub struct FactionAiConfig {
 impl FactionAiConfig {
     /// PROVISIONAL naming rule (the original's assignment is UNKNOWN): manager
     /// `nap_<prefix>_<faction>` if it exists, else `nap_<prefix>_full`; personality by the model's rule
-    /// ([`AiPersonalities::resolve`](ntw_sim::campaign::personalities::AiPersonalities::resolve)): `<prefix>_<faction>` if it
+    /// ([`AiPersonalities::resolve`]): `<prefix>_<faction>` if it
     /// exists, else the default. `<prefix>` is the campaign key's part after an optional `mp_` (e.g. `eur`
     /// from `eur_napoleon`). The shipped data fits this rule (`nap_eur_france` + `eur_france`, `nap_eur_britain`).
-    pub fn resolve(data: &CampaignAiData, campaign_key: &str, faction_key: &str) -> Self {
+    pub fn resolve(data: &CampaignAiData, personalities: &AiPersonalities, campaign_key: &str, faction_key: &str) -> Self {
         let c = campaign_key.strip_prefix("mp_").unwrap_or(campaign_key);
         let prefix = c.split('_').next().unwrap_or(c);
         let own = format!("nap_{prefix}_{faction_key}");
@@ -199,7 +200,7 @@ impl FactionAiConfig {
             let full = format!("nap_{prefix}_full");
             if data.managers.contains_key(&full) { full } else { "nap_eur_full".to_string() }
         };
-        let personality = data.personalities.resolve(campaign_key, faction_key, None);
+        let personality = personalities.resolve(campaign_key, faction_key, None);
         let behaviours = data.managers.get(&manager).cloned().unwrap_or_default();
         FactionAiConfig { manager, personality, behaviours }
     }
@@ -207,14 +208,14 @@ impl FactionAiConfig {
     /// The faction's own keys from its `FACTION` record (CONFIRMED source, [`keys`]); each key
     /// that is missing or not in its table falls back to [`FactionAiConfig::resolve`]'s rule
     /// (the original logs "not a valid key for this table" there; its fallback is UNKNOWN).
-    pub fn resolve_with(data: &CampaignAiData, campaign_key: &str, faction_key: &str, stored: Option<&keys::FactionAiKeys>) -> Self {
-        let mut cfg = Self::resolve(data, campaign_key, faction_key);
+    pub fn resolve_with(data: &CampaignAiData, personalities: &AiPersonalities, campaign_key: &str, faction_key: &str, stored: Option<&keys::FactionAiKeys>) -> Self {
+        let mut cfg = Self::resolve(data, personalities, campaign_key, faction_key);
         if let Some(k) = stored {
             if let Some(b) = data.managers.get(&k.manager) {
                 cfg.manager = k.manager.clone();
                 cfg.behaviours = b.clone();
             }
-            cfg.personality = data.personalities.resolve(campaign_key, faction_key, Some(&k.personality));
+            cfg.personality = personalities.resolve(campaign_key, faction_key, Some(&k.personality));
         }
         cfg
     }
@@ -269,7 +270,7 @@ pub fn take_turn_on(world: &AiWorld, data: &CampaignAiData, ctx: &TurnContext, f
     if ctx.humans.contains(&faction) || me.regions == 0 && world.armies.values().all(|a| a.faction != faction) {
         return Vec::new();
     }
-    let cfg = FactionAiConfig::resolve_with(data, &ctx.campaign_key, &me.key, me.ai_keys.as_ref());
+    let cfg = FactionAiConfig::resolve_with(data, &world.personalities, &ctx.campaign_key, &me.key, me.ai_keys.as_ref());
     let mut turn = FactionTurn::new(world, data, ctx, faction, cfg);
     turn.run(rng);
     turn.orders
@@ -282,7 +283,7 @@ pub fn take_turn_with_plan(world: &AiWorld, data: &CampaignAiData, ctx: &TurnCon
     if ctx.humans.contains(&faction) || me.regions == 0 && world.armies.values().all(|a| a.faction != faction) {
         return (Vec::new(), Vec::new());
     }
-    let cfg = FactionAiConfig::resolve_with(data, &ctx.campaign_key, &me.key, me.ai_keys.as_ref());
+    let cfg = FactionAiConfig::resolve_with(data, &world.personalities, &ctx.campaign_key, &me.key, me.ai_keys.as_ref());
     let mut turn = FactionTurn::new(world, data, ctx, faction, cfg);
     turn.run(rng);
     (turn.orders, turn.last_pool)
@@ -348,7 +349,7 @@ impl<'a> FactionTurn<'a> {
     }
 
     fn t(&self, key: &str, fallback: f32) -> f32 {
-        self.data.tunable(&self.cfg.personality, key).unwrap_or(fallback)
+        self.world.personalities.tunable(&self.cfg.personality, key).unwrap_or(fallback)
     }
 
     /// The turn as the original's BDI pool runs it ([`bdi`], CONFIRMED processing): one
@@ -1763,5 +1764,11 @@ mod tests {
         assert!(!marches(&report.orders), "no order for the lost army: {:?}", report.orders);
         assert_eq!((report.orders, report.rejected), (orders, Vec::new()));
         assert_eq!(m.state_hash(), expected.state_hash(), "the battle's draws come before the plan's");
+    }
+
+    #[test]
+    fn the_snapshot_shares_the_models_personalities_table() {
+        let m = model(Some(CampaignRules::default()));
+        assert!(std::sync::Arc::ptr_eq(&AiWorld::from_model(&m).personalities, &m.rules.ai_personalities));
     }
 }
