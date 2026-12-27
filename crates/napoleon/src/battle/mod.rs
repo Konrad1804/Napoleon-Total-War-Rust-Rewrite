@@ -226,7 +226,7 @@ fn tick_battle(mut sim: ResMut<BattleSim>, mut fx: ResMut<VolleyFx>) {
         let fired_at = sim.battle.time_seconds();
         sim.battle.step();
         fx.recent.extend(sim.battle.volleys.iter().map(|v| (fired_at, *v)));
-        if !sim.continued {
+        if !sim.continued() {
             let outcome = victory::check(&sim.battle, &sim.victory);
             if outcome.is_over() {
                 info!("Battle over at {:.1} s: {outcome:?}", sim.battle.time_seconds());
@@ -447,10 +447,10 @@ mod tests {
         assert!(!sim.battle.deploying);
         assert_eq!(sim.phase(), BattlePhase::Conflict);
         sim.finish(Outcome::Won { side: 0 });
-        assert_eq!((sim.phase(), sim.outcome), (BattlePhase::Finished, Outcome::Won { side: 0 }));
+        assert_eq!((sim.phase(), sim.outcome()), (BattlePhase::Finished, Outcome::Won { side: 0 }));
         sim.continue_battle();
         assert_eq!(sim.phase(), BattlePhase::Conflict);
-        assert!(sim.continued);
+        assert!(sim.continued());
         // A battle a harness decides during deployment shows its result; continuing ends the deployment.
         let mut sim = BattleSim::new(Battle::new(1, KvMorale::default(), KvFatigue::default()), 1);
         sim.battle.deploying = true;

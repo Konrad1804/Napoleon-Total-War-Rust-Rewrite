@@ -352,7 +352,7 @@ fn refresh_facts(out: &mut BattleHudFacts, hud: &mut BattleHud, sim: &BattleSim,
     *total_s = sim.victory.time_limit_s.unwrap_or(0.0);
     *speed = sim.speed().multiplier();
     *naval = false;
-    *player_won = sim.outcome.is_over().then(|| sim.outcome.winner() == Some(0));
+    *player_won = sim.outcome().is_over().then(|| sim.outcome().winner() == Some(0));
     set_str(battle_name, &hud.battle_name);
     set_str(player_faction, &sim.side_factions[0]);
     set_str(player_flag, flag_of(&mut hud.flags, db, &sim.side_factions[0]));
@@ -612,7 +612,7 @@ fn apply(hud: &mut BattleHud, sim: &mut BattleSim, r: BattleUiRequest, next: &mu
         // PROVISIONAL: always to the front end (the campaign return through CampaignModel's
         // pending_battle / apply_battle_result is not wired yet).
         BattleUiRequest::SummaryDismissed => {
-            if sim.phase() == BattlePhase::Finished || sim.continued {
+            if sim.phase() == BattlePhase::Finished || sim.continued() {
                 info!("Battle: results dismissed, back to the front end");
                 next.set(GameMode::FrontEnd);
             }
@@ -629,7 +629,7 @@ fn apply(hud: &mut BattleHud, sim: &mut BattleSim, r: BattleUiRequest, next: &mu
 /// (`battle_victory_minor_decisive`, ...; the grading rule is PROVISIONAL: decisive when the
 /// winner lost under a quarter of its men, else close).
 fn summary_text(hud: &BattleHud, sim: &BattleSim) -> String {
-    let won = sim.outcome.winner() == Some(0);
+    let won = sim.outcome().winner() == Some(0);
     if let Some(script) = sim.battle_script.as_deref() {
         let name = script.trim_end_matches("_Battle").trim_end_matches("_battle");
         let key = format!("battle_script_strings_string_CreativeAssembly.HB_{name}_Battle_{}", if won { "Won" } else { "Lost" });
@@ -641,7 +641,7 @@ fn summary_text(hud: &BattleHud, sim: &BattleSim) -> String {
         let t = victory::totals(&sim.battle, side);
         if t.men_start > 0 && (t.men_start - t.men_alive) * 4 < t.men_start { "decisive" } else { "close" }
     };
-    let key = match sim.outcome.winner() {
+    let key = match sim.outcome().winner() {
         None => "battle_draw".to_owned(),
         Some(0) => format!("battle_victory_minor_{}", grade(0)),
         Some(w) => format!("battle_defeat_minor_{}", grade(w)),
