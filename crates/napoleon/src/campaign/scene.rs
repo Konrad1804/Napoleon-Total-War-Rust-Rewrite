@@ -474,7 +474,12 @@ pub fn enter(world: &mut World) {
         let errors: usize = started.iter().map(|(_, r)| r.errors.len()).sum();
         let scripted = started.iter().filter(|(e, _)| e.script_name().is_some()).count();
         info!("Campaign: turn 1 started as {human} ({scripted} script events, {errors} script errors)");
-        opening_events = super::play::fired_events(started).collect();
+        for (event, report) in started {
+            for e in &report.errors {
+                warn!("Campaign script (turn 1) {e}");
+            }
+            opening_events.push(event);
+        }
     }
     let demo = std::env::args().any(|a| a == "--campaign-demo");
     let saver = CampaignSaver {
