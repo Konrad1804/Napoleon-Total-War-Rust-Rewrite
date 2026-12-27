@@ -701,6 +701,7 @@ impl TestHud {
         if !abilities.is_empty() {
             let d = w.character_details.entry(id).or_default();
             d.abilities = abilities.iter().map(|(k, l)| ((*k).to_owned(), *l, String::new())).collect();
+            d.abilities_from_save = true;
         }
     }
 
@@ -985,6 +986,14 @@ fn agents_tab_lists_the_settlements_agents_with_the_info_the_panel_reads() {
     let on = |v: Vec<(String, bool)>| v.into_iter().filter(|x| x.1).map(|x| x.0).collect::<Vec<_>>();
     assert_eq!(on(abilities(&rake)), ["can_assassinate", "can_sabotage", "can_sabotage_army"]);
     assert_eq!(on(abilities(&gentleman)), ["can_research", "can_duel"]);
+
+    // A made character stays on the type rule when an effect adds an ability entry to him.
+    hud._scripts.state_mut().model.world.character_details.entry(RAKE).or_default().abilities = vec![("can_duel".to_owned(), 0, String::new())];
+    hud.host.campaign_select(CampaignSelection::Settlement(REGION));
+    hud.open_tab("agents_tab");
+    let info: Table = hud.root_env().get("agents_panel").unwrap();
+    let made: Table = info.get::<Table>("characters").unwrap().get(1).unwrap();
+    assert_eq!(on(abilities(&made)), ["can_assassinate", "can_sabotage", "can_sabotage_army"]);
 
     // Saved abilities win: a rake whose save gives only `can_assassinate`.
     hud.add_character(RAKE, A, CharacterKind::Rake, Some(REGION), &[("can_assassinate", 2), ("can_sabotage", -1)]);

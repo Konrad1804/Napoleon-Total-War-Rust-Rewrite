@@ -29,7 +29,7 @@ fn is_listed_agent_kind(kind: CharacterKind) -> bool {
 }
 
 /// Whether a character has one of [`AGENT_BUTTON_ABILITIES`].
-/// - With saved `AgentAbilities` (CONFIRMED data, `CharacterDetails::abilities`): the model's ability
+/// - With saved `AgentAbilities` (CONFIRMED data, `CharacterDetails::abilities_from_save`): the model's ability
 ///   level ([`ntw_sim::campaign::agents::ability`], `0x009C7610`) is at least 1, the threshold the
 ///   model's own action gates use (`duel_chance`, `spy_chance`, `army_sabotage_chance`,
 ///   `building_sabotage_chance`). `can_assassinate` also needs a spy type, the model's
@@ -40,7 +40,7 @@ fn is_listed_agent_kind(kind: CharacterKind) -> bool {
 ///   `steal_step` is a gentleman's). Missionaries have none of the five.
 fn agent_has_ability(m: &CampaignModel, c: CharacterId, key: &str) -> bool {
     let Some(kind) = m.world.characters.get(&c).map(|ch| ch.kind) else { return false };
-    let saved = m.world.character_details.get(&c).is_some_and(|d| !d.abilities.is_empty());
+    let saved = m.world.character_details.get(&c).is_some_and(|d| d.abilities_from_save);
     if saved {
         return ntw_sim::campaign::agents::ability(m, c, key) >= 1 && (key != "can_assassinate" || is_spy_kind(kind));
     }

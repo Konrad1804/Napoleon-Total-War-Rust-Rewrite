@@ -62,6 +62,10 @@ pub struct CharacterDetails {
     pub attributes: Vec<(String, i32)>,
     /// #13 `AgentAbilities[]` {utf16 key, i32, utf16} (`can_assassinate`, ...).
     pub abilities: Vec<(String, i32, String)>,
+    /// True when [`Self::abilities`] were read from the source save (`AgentAbilities` not empty);
+    /// false for a character the model made itself, even after effects add ability entries. Ours.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub abilities_from_save: bool,
     /// #14 `AgentAttributeBonuses[]` {utf16 key, u32}: the attribute situation slot (details +0x13C),
     /// an Empire leftover that gives no attribute or rank (CHARACTERS_FIDELITY §17, CONFIRMED): the
     /// situation list holds only `dummy` ([`ATTRIBUTE_SITUATION_KEYS`]), every maker sets it to 0
