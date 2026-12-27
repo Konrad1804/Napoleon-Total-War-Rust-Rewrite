@@ -3,7 +3,9 @@
 //! The only setting so far is where the original Napoleon: Total War is installed. The game
 //! READS the original files from there (read-only) and never copies or changes them.
 
-use std::path::PathBuf;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 /// The default Steam install location.
 pub const DEFAULT_INSTALL_DIR: &str =
@@ -12,13 +14,143 @@ pub const DEFAULT_INSTALL_DIR: &str =
 /// Name of the environment variable that overrides the install location.
 pub const INSTALL_DIR_ENV: &str = "NAPOLEON_INSTALL_DIR";
 
-/// The original game's `data` folder: `$NAPOLEON_INSTALL_DIR\data` if that variable is set,
-/// otherwise the default Steam location.
+/// The game's folder inside a Steam library.
+const LIBRARY_GAME_DIR: &str = "steamapps/common/Napoleon Total War";
+
+/// The original game's `data` folder: `$NAPOLEON_INSTALL_DIR/data` if that variable is set,
+/// otherwise the first Steam library that has the game, otherwise the default Windows Steam
+/// location (with one warning). Looked up once, then cached.
 pub fn game_data_dir() -> PathBuf {
-    let install = std::env::var_os(INSTALL_DIR_ENV)
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(DEFAULT_INSTALL_DIR));
-    install.join("data")
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        find_data_dir(std::env::var_os(INSTALL_DIR_ENV), steam_roots).unwrap_or_else(|| {
+            let fallback = PathBuf::from(DEFAULT_INSTALL_DIR).join("data");
+            eprintln!(
+                "WARN napoleon: Napoleon: Total War was not found in any Steam library; set {INSTALL_DIR_ENV} \
+                 to the game's folder (the one that holds `data`). Trying {}",
+                fallback.display()
+            );
+            fallback
+        })
+    })
+    .clone()
+}
+
+/// `install_env` (the value of [`INSTALL_DIR_ENV`]) wins without any check; otherwise the first
+/// `data` folder of the game in a library of one of the Steam `roots`.
+fn find_data_dir(install_env: Option<OsString>, roots: impl FnOnce() -> Vec<PathBuf>) -> Option<PathBuf> {
+    if let Some(install) = install_env {
+        return Some(PathBuf::from(install).join("data"));
+    }
+    roots().into_iter().find_map(|root| {
+        // The root is itself a library, also when the list is missing or broken.
+        std::iter::once(root.clone())
+            .chain(listed_libraries(&root))
+            .map(|library| library.join(LIBRARY_GAME_DIR).join("data"))
+            .find(|data| data.is_dir())
+    })
+}
+
+/// The libraries in the Steam root's `steamapps/libraryfolders.vdf`. A missing file is normal (no
+/// Steam there); one that cannot be read or parsed is reported.
+fn listed_libraries(root: &Path) -> Vec<PathBuf> {
+    let file = root.join("steamapps/libraryfolders.vdf");
+    let libraries = match std::fs::read_to_string(&file) {
+        Ok(text) => parse_library_folders(&text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        Err(e) => Err(e.to_string()),
+    };
+    libraries.unwrap_or_else(|e| {
+        eprintln!("WARN napoleon: cannot read {}: {e}", file.display());
+        Vec::new()
+    })
+}
+
+/// The library folders named by the text of a `libraryfolders.vdf`: the `path` of each numbered
+/// block, or (older Steam clients) the value of each numbered key.
+fn parse_library_folders(text: &str) -> Result<Vec<PathBuf>, String> {
+    let mut chars = text.trim_start_matches('\u{feff}').chars().peekable();
+    let mut libraries = Vec::new();
+    // The keys of the open blocks, and a key still waiting for its value.
+    let mut blocks: Vec<String> = Vec::new();
+    let mut key: Option<String> = None;
+    let numbered = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    while let Some(c) = chars.next() {
+        match c {
+            c if c.is_whitespace() => {}
+            '/' if chars.peek() == Some(&'/') => while chars.next().is_some_and(|c| c != '\n') {},
+            '{' => blocks.push(key.take().ok_or("`{` without a key")?),
+            '}' if key.is_none() => {
+                blocks.pop().ok_or("`}` without `{`")?;
+            }
+            '"' => {
+                let mut token = String::new();
+                loop {
+                    match chars.next().ok_or("unterminated string")? {
+                        '"' => break,
+                        '\\' => token.push(match chars.next().ok_or("unterminated string")? {
+                            'n' => '\n',
+                            't' => '\t',
+                            other => other,
+                        }),
+                        other => token.push(other),
+                    }
+                }
+                match key.take() {
+                    None => key = Some(token),
+                    Some(k) => {
+                        let is_library = match blocks.as_slice() {
+                            [_] => numbered(&k),
+                            [_, entry] => numbered(entry) && k.eq_ignore_ascii_case("path"),
+                            _ => false,
+                        };
+                        if is_library && !token.is_empty() {
+                            libraries.push(PathBuf::from(token));
+                        }
+                    }
+                }
+            }
+            other => return Err(format!("unexpected `{other}`")),
+        }
+    }
+    if !blocks.is_empty() || key.is_some() {
+        return Err("the file ends early".to_owned());
+    }
+    Ok(libraries)
+}
+
+/// Where the Steam client may be installed on this system.
+fn steam_roots() -> Vec<PathBuf> {
+    if cfg!(windows) {
+        let default = PathBuf::from(r"C:\Program Files (x86)\Steam");
+        std::iter::once(default).chain(registry_value(r"HKCU\Software\Valve\Steam", "SteamPath").map(PathBuf::from)).collect()
+    } else {
+        let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else { return Vec::new() };
+        [
+            ".steam/steam",
+            ".steam/debian-installation",
+            ".local/share/Steam",
+            ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+        ]
+        .iter()
+        .map(|p| home.join(p))
+        .collect()
+    }
+}
+
+/// A registry value as `reg query` prints it (read only); `None` if it is absent or unreadable.
+fn registry_value(key: &str, name: &str) -> Option<String> {
+    let out = std::process::Command::new("reg").args(["query", key, "/v", name]).output().ok()?;
+    parse_reg_value(&String::from_utf8_lossy(&out.stdout), name)
+}
+
+/// The data of value `name` in `reg query` output (`    <name>    REG_<type>    <data>`).
+fn parse_reg_value(output: &str, name: &str) -> Option<String> {
+    output.lines().find_map(|line| {
+        let rest = line.trim().strip_prefix(name)?.trim_start().strip_prefix("REG_")?;
+        let data = rest.split_once(char::is_whitespace)?.1.trim();
+        (!data.is_empty()).then(|| data.to_owned())
+    })
 }
 
 /// The original game's own user folder, `%APPDATA%\The Creative Assembly\Napoleon` (saves,
@@ -43,15 +175,7 @@ pub fn user_dir() -> Option<PathBuf> {
 /// `HKCU\Software\The Creative Assembly\Napoleon\nap_unlock` (default 1, clamped to 1..4;
 /// CONFIRMED `0x0047B750`). We read the same value (read only, with `reg query`), default 1.
 pub fn nap_unlock() -> u32 {
-    let out = std::process::Command::new("reg")
-        .args(["query", r"HKCU\Software\The Creative Assembly\Napoleon", "/v", "nap_unlock"])
-        .output();
-    let Ok(out) = out else { return 1 };
-    let text = String::from_utf8_lossy(&out.stdout);
-    let value = text
-        .lines()
-        .find(|l| l.contains("nap_unlock"))
-        .and_then(|l| l.split_whitespace().last())
+    let value = registry_value(r"HKCU\Software\The Creative Assembly\Napoleon", "nap_unlock")
         .and_then(|v| v.strip_prefix("0x").map_or_else(|| v.parse().ok(), |h| u32::from_str_radix(h, 16).ok()));
     value.unwrap_or(1).clamp(1, 4)
 }
@@ -152,5 +276,95 @@ mod tests {
         assert_eq!(w.len(), 1);
         let (_, w) = mod_options_from_args(&args(&["napoleon", "--mods", "m", "--user-script", "u.txt"]));
         assert!(w.is_empty());
+    }
+
+    /// A temporary folder of this test's own, removed when dropped.
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("napoleon-config-{}-{name}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            TempDir(dir)
+        }
+
+        /// Creates the game's `data` folder in the library `library` and returns it.
+        fn game(&self, library: &str) -> PathBuf {
+            let data = self.0.join(library).join(LIBRARY_GAME_DIR).join("data");
+            std::fs::create_dir_all(&data).unwrap();
+            data
+        }
+
+        /// Writes the library list of the Steam root `root`.
+        fn vdf(&self, root: &str, text: &str) {
+            let dir = self.0.join(root).join("steamapps");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("libraryfolders.vdf"), text).unwrap();
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn library_folders_with_escapes_and_several_libraries() {
+        let text = "\u{feff}// comment\n\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\n\
+                    \t\t\"label\"\t\t\"\"\n\t\t\"apps\"\n\t\t{\n\t\t\t\"34030\"\t\t\"123\"\n\t\t}\n\t}\n\
+                    \t\"1\"\n\t{\n\t\t\"path\"\t\t\"D:\\\\Say \\\"Games\\\"\"\n\t}\n}\n";
+        let expected = [r"C:\Program Files (x86)\Steam", r#"D:\Say "Games""#].map(PathBuf::from);
+        assert_eq!(parse_library_folders(text).unwrap(), expected);
+    }
+
+    #[test]
+    fn library_folders_of_the_old_format() {
+        let text = r#""LibraryFolders" { "TimeNextStatsReport" "17" "1" "E:\\SteamLibrary" }"#;
+        assert_eq!(parse_library_folders(text).unwrap(), [PathBuf::from(r"E:\SteamLibrary")]);
+    }
+
+    #[test]
+    fn broken_library_folders_are_errors() {
+        for text in [r#""a" { "0" { "path" "x"#, r#""a" {"#, "}", "{}", r#""a" { "k" }"#, "<html>"] {
+            assert!(parse_library_folders(text).is_err(), "{text}");
+        }
+    }
+
+    #[test]
+    fn finds_the_game_in_a_listed_library() {
+        let tmp = TempDir::new("listed");
+        let data = tmp.game("second library");
+        let path = |p: &str| tmp.0.join(p).display().to_string().replace('\\', "\\\\");
+        tmp.vdf(
+            "root",
+            &format!(r#""libraryfolders" {{ "0" {{ "path" "{}" }} "1" {{ "path" "{}" }} }}"#, path("empty"), path("second library")),
+        );
+        assert_eq!(find_data_dir(None, || vec![tmp.0.join("no steam"), tmp.0.join("root")]), Some(data));
+    }
+
+    #[test]
+    fn finds_the_game_in_the_root_without_a_usable_list() {
+        let tmp = TempDir::new("root");
+        let data = tmp.game("root");
+        assert_eq!(find_data_dir(None, || vec![tmp.0.join("root")]), Some(data.clone()));
+        tmp.vdf("root", "\"libraryfolders\" {");
+        assert_eq!(find_data_dir(None, || vec![tmp.0.join("root")]), Some(data));
+        assert_eq!(find_data_dir(None, || vec![tmp.0.join("other")]), None);
+    }
+
+    #[test]
+    fn the_environment_variable_wins_without_looking() {
+        let found = find_data_dir(Some("chosen".into()), || panic!("Steam must not be searched"));
+        assert_eq!(found, Some(PathBuf::from("chosen").join("data")));
+    }
+
+    #[test]
+    fn reg_query_output() {
+        let out = "\r\nHKEY_CURRENT_USER\\Software\\Valve\\Steam\r\n    SteamPath    REG_SZ    c:/program files (x86)/steam\r\n";
+        assert_eq!(parse_reg_value(out, "SteamPath").as_deref(), Some("c:/program files (x86)/steam"));
+        assert_eq!(parse_reg_value("    nap_unlock    REG_DWORD    0x3\r\n", "nap_unlock").as_deref(), Some("0x3"));
+        assert_eq!(parse_reg_value("", "SteamPath"), None);
     }
 }
