@@ -518,10 +518,12 @@ pub fn frame(
     let mut over = false;
     if harness.is_none() && !ai_shot_run() {
         let cursor = window.cursor_position();
-        let hit = cursor.and_then(|p| {
-            let q = window_to_ui(p, hud.screen);
-            hud.host.hit(q.x, q.y)
-        });
+        // In the virtual screen, as the hit test: what `Component.CursorPosition` reports.
+        let virt = cursor.map(|p| window_to_ui(p, hud.screen));
+        if let Some(q) = virt {
+            hud.host.set_cursor_position(q.x, q.y);
+        }
+        let hit = virt.and_then(|q| hud.host.hit(q.x, q.y));
         over = hit.is_some() || cursor.is_some_and(|p| hud.panels.iter().any(|r| r.contains(p)));
         if hit != hud.hovered {
             if let Some(old) = hud.hovered {
