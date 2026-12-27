@@ -280,6 +280,16 @@ anyone wants to see it.
 and engine limits of ours, no gameplay effect). §2.1 left: `MAX_QUEUE` 10, `road_level` 0..=3,
 `child_ages` / 4 children, 3 research threads, `MELEE_MAX_LOCAL_PER_SIDE`.
 
+### 2.7 Synthetic world test (2026-12-27)
+
+`crates/ntw_campaign/tests/synthetic_limits.rs` builds a made-up world in code (no game files): 300
+factions with all 89,700 diplomacy records, 1,000 regions, 40-unit armies of 1,000-man units, the caps
+lifted through `GameLimits`. It plays whole rounds, merges, moves and autoresolves a 40 v 40 battle, saves
+in our own format, loads with an equal state hash (`saved_state_hash`) and plays on identically; and runs `Battle` with 80,000
+men for 300 ticks. No new hard limit or panic found. Not covered: what §2.1 leaves, the campaign AI (`ntw_ai`), the UI, trade
+routes, sea and sieges, and the Bevy `BattleSim` wrapper. Cost, not a limit: a round takes about 4 s in the
+dev profile (opt-level 1) with no AI playing.
+
 ## 3. `.esf` and original-map coupling (DESIGN.md §3.5.1)
 
 ### 3.1 What is already clean
