@@ -1,6 +1,6 @@
-//! The battle AI hook: `ntw_ai` controls the non-player army (side 1) in the battle.
+//! The battle AI hook: `ntw_ai` controls the non-player army (`BattleSim::enemy_side`) in the battle.
 //!
-//! `--ai on|off` (default on). With `off`, side 1 uses the model's own PLACEHOLDER default
+//! `--ai on|off` (default on). With `off`, that side uses the model's own PLACEHOLDER default
 //! behaviour (advance on the nearest enemy and fire at will).
 //!
 //! The AI runs in `FixedPreUpdate`, i.e. right before each 0.1 s model tick in `FixedUpdate`,
@@ -12,13 +12,10 @@ use ntw_ai::battle::BattleAi;
 use crate::GameMode;
 use crate::battle::BattleSim;
 
-/// The side the AI plays (the player is side 0 in the battle slice).
-const AI_SIDE: u8 = 1;
-
 /// Whether the AI is on, from `--ai on|off`.
 #[derive(Resource, Clone, Copy)]
 pub struct AiSettings {
-    /// True: the AI controls side 1.
+    /// True: the AI controls the alliance that is not the player's (`BattleSim::enemy_side`).
     pub enabled: bool,
 }
 
@@ -26,6 +23,8 @@ pub struct AiSettings {
 #[derive(Resource)]
 struct AiState {
     ai: BattleAi,
+    /// The alliance it plays: the one that is not the player's (`BattleSim::enemy_side`).
+    side: u8,
     seed: u32,
     last_tick: u32,
 }
@@ -74,14 +73,15 @@ fn run_ai(
     let tick = sim.battle.tick;
     let seed = sim.seed;
     match state {
-        Some(mut s) if s.seed == seed && s.last_tick <= tick => {
+        Some(mut s) if s.seed == seed && s.last_tick <= tick && s.side == sim.enemy_side() => {
             s.ai.update(&mut sim.battle);
             s.last_tick = tick;
         }
         _ => {
-            let mut ai = BattleAi::new(&[AI_SIDE]);
+            let side = sim.enemy_side();
+            let mut ai = BattleAi::new(&[side]);
             ai.update(&mut sim.battle);
-            commands.insert_resource(AiState { ai, seed, last_tick: tick });
+            commands.insert_resource(AiState { ai, side, seed, last_tick: tick });
         }
     }
 }
@@ -167,6 +167,34 @@ fn ai_harness(
             us.iter().filter(|u| u.running).count(),
         ));
     }
-    let ai = state.and_then(|s| s.ai.alliance(AI_SIDE).map(|a| a.status())).unwrap_or_default();
+    let ai = state.and_then(|s| s.ai.alliance(s.side).map(|a| a.status())).unwrap_or_default();
     info!("AI trace t={t:.0}s: {} | {ai}", parts.join(" | "));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::ecs::system::RunSystemOnce;
+    use ntw_sim::battle::fatigue::KvFatigue;
+    use ntw_sim::battle::model::{Battle, LandUnit};
+    use ntw_sim::battle::morale::KvMorale;
+
+    /// The AI plays the side that is not the player's, and a new AI takes over when the player's
+    /// side changes (PR #6 review: not tested).
+    #[test]
+    fn the_ai_plays_the_side_that_is_not_the_players() {
+        let mut sim = BattleSim::new(Battle::new(1, KvMorale::default(), KvFatigue::default()), 1);
+        for (id, side) in [(1, 0), (2, 1)] {
+            sim.add_unit(LandUnit::new(id, side, 100, (0.0, 100.0 * f32::from(side))), crate::battle::UnitInfo { id, ..Default::default() });
+        }
+        sim.battle.deploying = false;
+        let mut world = World::new();
+        world.insert_resource(AiSettings { enabled: true });
+        world.insert_resource(sim);
+        world.run_system_once(run_ai).unwrap();
+        assert_eq!(world.resource::<AiState>().side, 1);
+        world.resource_mut::<BattleSim>().set_player_side(1);
+        world.run_system_once(run_ai).unwrap();
+        assert_eq!(world.resource::<AiState>().side, 0);
+    }
 }
