@@ -39,6 +39,7 @@ use ntw_sim::battle::shooting::MissileWeapon;
 use ntw_sim::battle::fatigue::FatigueEffects;
 
 
+use super::campaign_battle::{self, CampaignArmies};
 use super::{BattleSim, UnitInfo};
 use ntw_sim::battle::victory::VictoryRules;
 use crate::data::GameData;
@@ -89,15 +90,15 @@ pub const FIRST_SEED: u32 = 1805;
 #[derive(Resource, Default)]
 pub struct SetupData {
     /// `battle_personalities` + `battle_entities`.
-    entities: Option<BattleTables>,
+    pub(super) entities: Option<BattleTables>,
     /// The ground under the units (flat grassland without a map).
-    ground: Arc<BattleGround>,
+    pub(super) ground: Arc<BattleGround>,
     /// The map's 1v1 deployment setup, if any.
-    deployment: Option<DeploymentSetup>,
+    pub(super) deployment: Option<DeploymentSetup>,
     /// The historical battle being fought (`battles` key + its specification), if any.
     pub battle: Option<(String, Arc<BattleSpec>)>,
     /// `groupformations.bin`: the templates of the default deployment (empty if unreadable).
-    group_formations: Vec<Template>,
+    pub(super) group_formations: Vec<Template>,
     /// Each side's researched technologies, from [`BattleStart::technologies`].
     pub technologies: Vec<Option<Vec<String>>>,
     /// The map's near buildings with their fire lines (garrisons).
@@ -106,6 +107,8 @@ pub struct SetupData {
     pub weather: Option<String>,
     /// A custom battle's armies ([`BattleStart::custom`]); empty otherwise.
     pub custom: Vec<ntw_script::ui::CustomArmy>,
+    /// A campaign battle's armies ([`BattleStart::campaign`]).
+    pub campaign: Option<CampaignArmies>,
     /// The player's unit-size setting ([`ntw_sim::limits::UNIT_SIZE_SETTING`], a scale) as the
     /// preferences gave it when the battle started; R (restart) keeps it. `None`: a game that
     /// registers no such setting, or a test building a battle without preferences. The rule that
@@ -138,12 +141,17 @@ impl SetupData {
             .and_then(|v| v.read("groupformations.bin").ok())
             .and_then(|b| group_formation::read_templates(&b).map_err(|e| warn!("{e}")).ok())
             .unwrap_or_default();
-        let technologies = start.map(|s| s.technologies.clone()).unwrap_or_default();
+        let campaign = start.and_then(|s| s.campaign.clone());
+        // A campaign battle brings its sides' technologies with its armies.
+        let technologies = match &campaign {
+            Some(c) => c.technologies.clone(),
+            None => start.map(|s| s.technologies.clone()).unwrap_or_default(),
+        };
         let radius = garrison_radius(entities.as_ref());
         let buildings = map.map(|m| battle_buildings(vfs, m, radius)).unwrap_or_default();
         let weather = map.and_then(|m| m.weather.as_ref()).map(|w| w.max_weather_type_key.clone()).filter(|k| !k.is_empty());
         let custom = start.map(|s| s.custom.clone()).unwrap_or_default();
-        Self { entities, ground, deployment, battle, group_formations, technologies, buildings, weather, custom, unit_size }
+        Self { entities, ground, deployment, battle, group_formations, technologies, buildings, weather, custom, campaign, unit_size }
     }
 }
 
@@ -249,6 +257,8 @@ pub struct BattleStart {
     pub technologies: Vec<Option<Vec<String>>>,
     /// A custom battle's armies (the front end's Play Battle pages); empty for other battles.
     pub custom: Vec<ntw_script::ui::CustomArmy>,
+    /// A campaign battle's armies ([`campaign_battle::campaign_armies`]); `None` for other battles.
+    pub campaign: Option<CampaignArmies>,
 }
 
 impl BattleStart {
@@ -258,7 +268,7 @@ impl BattleStart {
         let rec = ntw_script::ui::frontend::read_battles(&source).into_iter().find(|b| b.key.eq_ignore_ascii_case(key))?;
         let spec = rec.spec.to_ascii_lowercase().ends_with(".xml").then(|| rec.spec.clone());
         let map = ntw_script::ui::frontend::battle_terrain(&source, &rec);
-        Some(Self { key: rec.key, spec, map, technologies: Vec::new(), custom: Vec::new() })
+        Some(Self { key: rec.key, spec, map, technologies: Vec::new(), custom: Vec::new(), campaign: None })
     }
 }
 
@@ -317,9 +327,9 @@ pub fn start_battle(mut commands: Commands, data: Res<GameData>, start: Option<R
 }
 
 /// One unit before it is placed: its model unit (position not yet set) and display info.
-struct Built {
-    unit: LandUnit,
-    info: UnitInfo,
+pub(super) struct Built {
+    pub(super) unit: LandUnit,
+    pub(super) info: UnitInfo,
 }
 
 /// Creates a fresh battle from the database with the given RNG seed: the chosen historical
@@ -341,6 +351,7 @@ pub fn build_battle(db: &GameDatabase, setup: &SetupData, seed: u32) -> BattleSi
     apply_weather(&mut battle, db, setup.weather.as_deref());
     let mut sim = BattleSim::new(battle, seed);
     match &setup.battle {
+        _ if let Some(armies) = &setup.campaign => campaign_battle::place_armies(db, setup, armies, &mut sim),
         _ if !setup.custom.is_empty() => custom_armies(db, setup, &mut sim),
         Some((key, spec)) if !spec.is_naval() => historical_armies(db, setup, key, spec, &mut sim),
         Some((key, _)) => {
@@ -377,7 +388,7 @@ pub fn build_battle(db: &GameDatabase, setup: &SetupData, seed: u32) -> BattleSi
 
 /// A `units` key from a battle file, matched case-insensitively against the database (the
 /// files' spelling sometimes differs in case; INFERRED to be accepted by the exe).
-fn resolve_spec_key(db: &GameDatabase, key: &str) -> Option<String> {
+pub(super) fn resolve_spec_key(db: &GameDatabase, key: &str) -> Option<String> {
     if db.unit_stats(key).is_some() {
         return Some(key.to_owned());
     }
@@ -386,7 +397,7 @@ fn resolve_spec_key(db: &GameDatabase, key: &str) -> Option<String> {
 
 /// An army's index within its side (`LandUnit::army_index`). `u32`, so a side may have any number
 /// of armies (it used to saturate at 255, merging every later army into one).
-fn army_number(i: usize) -> u32 {
+pub(super) fn army_number(i: usize) -> u32 {
     u32::try_from(i).expect("a side has fewer than 2^32 armies")
 }
 
@@ -650,31 +661,7 @@ fn custom_armies(db: &GameDatabase, setup: &SetupData, sim: &mut BattleSim) {
             built.push(Built { unit, info });
             next_id += 1;
         }
-        let (y, facing) = if side == 0 {
-            (-START_DISTANCE_M, std::f32::consts::FRAC_PI_2)
-        } else {
-            (START_DISTANCE_M, -std::f32::consts::FRAC_PI_2)
-        };
-        let placed = match area {
-            Some(area) => {
-                let sizes: Vec<Vec2> = built.iter().map(|b| b.info.size_m).collect();
-                let classes: Vec<&str> = built.iter().map(|b| b.unit.unit_class.as_str()).collect();
-                let guerrilla: Vec<bool> = built.iter().map(|b| db.unit_stats(&b.info.key).is_some_and(|s| s.unknown_238)).collect();
-                match deploy_with_templates(area, &setup.group_formations, &army.faction, &classes, &sizes, &guerrilla) {
-                    Some((template, placed)) => {
-                        info!("Default deployment of {}: \"{template}\"", army.faction);
-                        placed
-                    }
-                    None => deploy_in_area(area, &sizes),
-                }
-            }
-            // No map: a line across the field, 40 m per unit.
-            None => (0..built.len()).map(|i| ((i as f32 * 40.0 - built.len() as f32 * 20.0, y), facing)).collect(),
-        };
-        for (b, (pos, facing)) in built.iter_mut().zip(placed) {
-            b.unit.position = pos;
-            b.unit.facing = facing;
-        }
+        deploy_army(db, setup, side, area, &army.faction, &mut built);
         for b in built {
             sim.add_unit(b.unit, b.info);
         }
@@ -686,6 +673,36 @@ fn custom_armies(db: &GameDatabase, setup: &SetupData, sim: &mut BattleSim) {
         sim.side_names[0],
         sim.side_names[1]
     );
+}
+
+/// Deploys one army of `side` in `area` as the test armies are (default deployment templates of
+/// `faction`, else side by side); without a map, a line across the field.
+pub(super) fn deploy_army(db: &GameDatabase, setup: &SetupData, side: usize, area: Option<&DeploymentArea>, faction: &str, built: &mut [Built]) {
+    let (y, facing) = if side == 0 {
+        (-START_DISTANCE_M, std::f32::consts::FRAC_PI_2)
+    } else {
+        (START_DISTANCE_M, -std::f32::consts::FRAC_PI_2)
+    };
+    let placed = match area {
+        Some(area) => {
+            let sizes: Vec<Vec2> = built.iter().map(|b| b.info.size_m).collect();
+            let classes: Vec<&str> = built.iter().map(|b| b.unit.unit_class.as_str()).collect();
+            let guerrilla: Vec<bool> = built.iter().map(|b| db.unit_stats(&b.info.key).is_some_and(|s| s.unknown_238)).collect();
+            match deploy_with_templates(area, &setup.group_formations, faction, &classes, &sizes, &guerrilla) {
+                Some((template, placed)) => {
+                    info!("Default deployment of {faction}: \"{template}\"");
+                    placed
+                }
+                None => deploy_in_area(area, &sizes),
+            }
+        }
+        // No map: a line across the field, 40 m per unit.
+        None => (0..built.len()).map(|i| ((i as f32 * 40.0 - built.len() as f32 * 20.0, y), facing)).collect(),
+    };
+    for (b, (pos, facing)) in built.iter_mut().zip(placed) {
+        b.unit.position = pos;
+        b.unit.facing = facing;
+    }
 }
 
 /// True if a map point lies inside a deployment area (a rectangle `width` across and `height` deep
@@ -846,9 +863,7 @@ fn resolve_key(db: &GameDatabase, preferred: &str, category: &str) -> Option<Str
 ///
 /// [`TECH_RESEARCHED`]: ntw_sim::campaign::effects::TECH_RESEARCHED
 ///
-/// Not called yet: the campaign does not launch real-time battles (`campaign::play` HOOK); the
-/// launch fills [`BattleStart::technologies`] with this for each side.
-#[allow(dead_code)]
+/// Used by [`campaign_battle::campaign_armies`] for each side.
 pub fn researched_technologies(model: &ntw_sim::campaign::world::CampaignModel, faction_key: &str) -> Option<Vec<String>> {
     let id = model.faction_by_key(faction_key)?.id;
     let details = model.world.faction_details.get(&id)?;
@@ -983,6 +998,12 @@ fn warn_missing_training_row(unit: &str, level: &str) {
 /// unit built from a unit card. `None` keeps the card's full count: a battle file's unit, whose
 /// own `num_soldiers` the exe uses unscaled (`apply_spec_unit`).
 fn make_unit(db: &GameDatabase, setup: &SetupData, key: &str, id: u32, side: u8, sized_by: Option<&Battle>) -> (LandUnit, UnitInfo) {
+    let men = sized_by.map(|b| db.unit_stats(key).map_or(0, |s| b.men_at_scale(s.num_men)));
+    unit_of_men(db, setup, key, id, side, men)
+}
+
+/// [`make_unit`] with the number of men given (a campaign unit's own); `None`: the card's.
+pub(super) fn unit_of_men(db: &GameDatabase, setup: &SetupData, key: &str, id: u32, side: u8, men: Option<u32>) -> (LandUnit, UnitInfo) {
     let entities = setup.entities.as_ref();
     // The side's researched technologies (campaign battles), read-only from the campaign model.
     let researched = setup.technologies.get(side as usize).and_then(|t| t.as_deref());
@@ -991,7 +1012,7 @@ fn make_unit(db: &GameDatabase, setup: &SetupData, key: &str, id: u32, side: u8,
     let mounted = stats.num_mounts > 0 && stats.mount_entity.is_some();
     let is_cavalry = ntw_sim::unit_kind::category(&record.category) == ntw_sim::unit_kind::Category::Cavalry || mounted;
 
-    let men = sized_by.map_or(stats.num_men.max(0) as u32, |b| b.men_at_scale(stats.num_men));
+    let men = men.unwrap_or(stats.num_men.max(0) as u32);
     let mut u = LandUnit::new(id, side, men, (0.0, 0.0));
     // Real stats (unit_stats_land; column numbers per analysis/worker1/DB_BUILDERS.md):
     u.melee_attack = stats.melee_attack; // col 34
@@ -1183,7 +1204,7 @@ mod tests {
             if !rec.spec.to_ascii_lowercase().ends_with(".xml") || vfs.read(&rec.spec).is_err() {
                 continue;
             }
-            let start = BattleStart { key: rec.key.clone(), spec: Some(rec.spec.clone()), map: None, technologies: Vec::new(), custom: Vec::new() };
+            let start = BattleStart { key: rec.key.clone(), spec: Some(rec.spec.clone()), map: None, technologies: Vec::new(), custom: Vec::new(), campaign: None };
             let setup = SetupData::load(Some(&vfs), None, Some(&start), None);
             let Some((_, spec)) = setup.battle.clone() else { continue };
             if spec.is_naval() {
@@ -1355,7 +1376,7 @@ mod tests {
             if !rec.spec.to_ascii_lowercase().ends_with(".xml") || vfs.read(&rec.spec).is_err() {
                 continue;
             }
-            let start = BattleStart { key: rec.key.clone(), spec: Some(rec.spec.clone()), map: None, technologies: Vec::new(), custom: Vec::new() };
+            let start = BattleStart { key: rec.key.clone(), spec: Some(rec.spec.clone()), map: None, technologies: Vec::new(), custom: Vec::new(), campaign: None };
             let setup = SetupData::load(Some(&vfs), None, Some(&start), None);
             let Some((_, spec)) = setup.battle.clone() else { panic!("{}: {} not read", rec.key, rec.spec) };
             if spec.is_naval() {
@@ -1416,7 +1437,7 @@ mod tests {
                 ]),
             },
         ];
-        let start = BattleStart { key: "NAP_MP_Amazon".into(), spec: None, map: Some("nap_mp_amazon".into()), technologies: Vec::new(), custom };
+        let start = BattleStart { key: "NAP_MP_Amazon".into(), spec: None, map: Some("nap_mp_amazon".into()), technologies: Vec::new(), custom, campaign: None };
         // The unit size the game registers: every custom battle unit has three quarters of its card.
         let setup = SetupData::load(Some(&vfs), Some(&map), Some(&start), Some(0.75));
         let sim = build_battle(&db, &setup, FIRST_SEED);

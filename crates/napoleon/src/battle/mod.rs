@@ -22,6 +22,7 @@
 
 mod actions;
 mod camera;
+pub(crate) mod campaign_battle;
 pub(crate) mod flag;
 pub(crate) mod fx;
 pub(crate) mod fx_draw;

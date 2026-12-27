@@ -308,7 +308,7 @@ fn script_output(ui: Option<NonSend<FrontEndUi>>, mut exit: MessageWriter<AppExi
                 // record's specification file is not read (it holds no armies for these maps).
                 let map = map.unwrap_or_else(|| crate::terrain::DEFAULT_MAP.to_owned());
                 info!("Front end: start custom battle {battle} on map {map}, {} armies", armies.len());
-                let start = crate::battle::BattleStart { key: battle, spec: None, map: Some(map.clone()), technologies: Vec::new(), custom: armies };
+                let start = crate::battle::BattleStart { key: battle, spec: None, map: Some(map.clone()), technologies: Vec::new(), custom: armies, campaign: None };
                 commands.queue(move |world: &mut World| {
                     world.insert_resource(start);
                     crate::terrain::load_battle_map(world, &map);
