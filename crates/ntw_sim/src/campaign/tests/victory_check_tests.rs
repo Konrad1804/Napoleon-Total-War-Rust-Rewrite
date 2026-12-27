@@ -430,3 +430,31 @@ fn the_verdict_is_hashed_only_when_given() {
     m.turn.victory_checked = true;
     assert_ne!(m.state_hash(), before);
 }
+
+/// Several humans are asked in turn order, not id order, also from the check's reused list, which is
+/// no part of the model's equality.
+#[test]
+fn several_humans_are_told_in_turn_order_from_the_reused_list() {
+    let mut m = model(vec![A, B]);
+    m.world.turn_order = vec![B, A];
+    let fresh = m.clone();
+    with_states(&mut m, &[(B, VictoryState::Lost)]);
+    assert_eq!(update(&mut m), Vec::new(), "A is undecided");
+    assert_eq!(m.victory_humans, vec![(B, VictoryState::Lost), (A, VictoryState::Undecided)]);
+    m.rules = Arc::clone(&fresh.rules);
+    assert!(m == fresh, "the scratch list is not compared");
+    with_states(&mut m, &[(A, VictoryState::Lost), (B, VictoryState::Lost)]);
+    assert_eq!(lost(&update(&mut m)), vec![B, A]);
+}
+
+/// An update that asks no human clears the reused list: no verdict comes from an earlier call's.
+#[test]
+fn an_update_without_humans_ignores_the_reused_list() {
+    let mut m = model(vec![A, B]);
+    with_states(&mut m, &[(A, VictoryState::Lost)]);
+    assert_eq!(update(&mut m), Vec::new(), "B is undecided");
+    assert!(!m.victory_humans.is_empty());
+    m.turn.humans = Vec::new();
+    assert_eq!(update(&mut m), Vec::new());
+    assert!(m.victory_humans.is_empty() && !m.turn.victory_checked);
+}

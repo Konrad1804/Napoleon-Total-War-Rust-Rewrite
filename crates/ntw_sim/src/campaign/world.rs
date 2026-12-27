@@ -132,10 +132,15 @@ pub struct CampaignModel {
     /// it in the same call); compared, and hashed only while `Some`.
     #[cfg_attr(feature = "serde", serde(skip))]
     pub historical_candidates: Option<Vec<usize>>,
+    /// Scratch list of [`Self::victory_check`] for several humans, kept so that a campaign update
+    /// allocates none. Not state: not saved, not hashed, not compared.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(super) victory_humans: Vec<(FactionId, super::outcome::VictoryState)>,
 }
 
-/// Equality over everything but [`CampaignModel::negotiations`] and [`CampaignModel::zones`]: the
-/// negotiation slot is a UI session, neither saved nor hashed; the zones are derived.
+/// Equality over everything but [`CampaignModel::negotiations`], [`CampaignModel::zones`] and the
+/// victory check's scratch list: the negotiation slot is a UI session, neither saved nor hashed; the
+/// zones are derived.
 /// Every other field is compared, including `rules`, `terrain` and `last_autoresolve`,
 /// which are also neither saved nor hashed.
 impl PartialEq for CampaignModel {
@@ -161,6 +166,7 @@ impl PartialEq for CampaignModel {
             negotiations: _,
             zones: _,
             historical_candidates,
+            victory_humans: _,
         } = self;
         *calendar == other.calendar
             && *rng == other.rng
@@ -206,6 +212,7 @@ impl CampaignModel {
             negotiations: super::negotiation::Negotiations::default(),
             zones: super::zones::Zones::default(),
             historical_candidates: None,
+            victory_humans: Vec::new(),
         }
     }
 

@@ -457,21 +457,38 @@ impl CampaignModel {
         if self.turn.victory_checked || self.turn.campaign_over {
             return;
         }
+        // Taken out because `victory_state` borrows the whole model; put back on every path.
+        let mut several = std::mem::take(&mut self.victory_humans);
+        self.victory_verdict(events, &mut several);
+        self.victory_humans = several;
+    }
+
+    /// [`Self::victory_check`] once it is due; `several` is its reused list for several humans.
+    fn victory_verdict(&mut self, events: &mut Vec<CampaignEvent>, several: &mut Vec<(FactionId, VictoryState)>) {
         // The exe asks the humans of its faction list in its order (the test posts its events in that
         // order; winners and losers are told in it): a human id with no faction in the world is in no
         // list and is never asked. Only the humans are listed, each with its state (`victory_state`
-        // takes `&mut self`); a single human needs no ordering, so the faction list is walked (and a
-        // list allocated) only with several.
+        // takes `&mut self`); a single human needs no ordering, so the turn list is walked only with
+        // several.
         let mut single: Option<(FactionId, VictoryState)> = None;
-        let mut several: Vec<(FactionId, VictoryState)> = Vec::new();
+        several.clear();
         if self.turn.humans.len() <= 1 {
             single = self.turn.humans.iter().copied().find(|f| self.world.factions.contains_key(f)).map(|f| (f, VictoryState::Undecided));
         } else {
-            several = self.world.factions_in_turn_order().into_iter().filter(|&f| self.is_human(f)).map(|f| (f, VictoryState::Undecided)).collect();
+            // The humans in the order of `World::factions_in_turn_order`: listed ones, then
+            // unlisted ones in id order, the rebels last.
+            let world = &self.world;
+            let listed = world.turn_order.iter().copied().filter(|f| world.factions.contains_key(f));
+            for f in listed.chain(world.factions.keys().copied()) {
+                if self.turn.humans.contains(&f) && !several.iter().any(|&(seen, _)| seen == f) {
+                    several.push((f, VictoryState::Undecided));
+                }
+            }
+            several.sort_by_key(|&(f, _)| world.is_rebel_faction(f));
         }
         let humans: &mut [(FactionId, VictoryState)] = match &mut single {
             Some(h) => std::slice::from_mut(h),
-            None => &mut several,
+            None => several,
         };
         for (faction, state) in humans.iter_mut() {
             *state = self.victory_state(*faction, events);
