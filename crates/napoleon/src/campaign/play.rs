@@ -249,7 +249,7 @@ pub(crate) fn log_script_errors(report: &ntw_script::FireReport) {
     }
 }
 
-/// The events of a command, an end turn or the opening of turn 1, with each script error they
+/// The events of a command or an end turn, with each script error they
 /// raised logged ([`log_script_errors`]).
 pub(crate) fn fired_events(fired: Vec<(CampaignEvent, ntw_script::FireReport)>) -> impl Iterator<Item = CampaignEvent> {
     fired.into_iter().map(|(e, r)| {
