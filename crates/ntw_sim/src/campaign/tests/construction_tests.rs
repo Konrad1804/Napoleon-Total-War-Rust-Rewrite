@@ -188,7 +188,7 @@ fn cancelling_a_repair_credits_its_stored_cost() {
 fn region_options_build_the_same_lists_as_each_slot() {
     let m = test_model();
     let new_levels = m.new_levels_by_slot_type();
-    let all = m.region_construction_options(RegionId(10), Some(&new_levels));
+    let all = m.region_construction_options(RegionId(10), Some(&new_levels), None);
     assert!(all.iter().any(|(_, o)| !o.is_empty()));
     for (slot, options) in all {
         assert_eq!(options, m.construction_options_in(RegionId(10), slot, Some(&new_levels)), "{slot:?}");
@@ -311,4 +311,62 @@ fn building_level_technologies_follow_the_tree_the_faction_list_and_the_switches
     m.rules = Arc::new(rules);
     assert!(m.effects_table_technologies(Some(A), level, false).is_empty());
     assert_eq!(m.building_info_technologies(A, level), ["t_mine", "t_all"], "the episodic gate is the effects table's only");
+}
+
+/// The paths that take a region's effect set from [`Effects::compute`] (the AI's snapshot) give what the
+/// per-call ones give, bit for bit, in every region: the set itself, public order and the options. The
+/// values are fractions that round differently when summed in another order.
+#[test]
+fn a_set_taken_from_the_computed_effects_matches_the_per_call_path() {
+    let mut m = test_model_with([
+        map_basic("test_order", "happiness_active_lower_gov_type"),
+        map_chain_cost("building_cost_mod_all", "test_chain"),
+    ]);
+    let mut rules = (*m.rules).clone();
+    let rows = |rules: &CampaignRules, v: f32| mapped(rules, vec![("test_order", v), ("building_cost_mod_all", -v)]);
+    let local = rows(&rules, 0.1);
+    rules.effects.insert_building_local("test_building_level".into(), local);
+    let wide = rows(&rules, 0.2);
+    rules.effects.insert_building_factionwide("test_building_level".into(), wide);
+    let tech = rows(&rules, 0.3);
+    rules.effects.insert_technology("test_tech".into(), tech);
+    let government = rows(&rules, 0.7);
+    rules.effects.insert_government("test_government".into(), government);
+    m.rules = Arc::new(rules);
+    m.world.factions.get_mut(&A).unwrap().government_key = "test_government".into();
+    m.world.factions.get_mut(&A).unwrap().tax_lower = "tax_high".into();
+    let details = m.world.faction_details.entry(A).or_default();
+    details.technologies.push(("test_tech".into(), TECH_RESEARCHED));
+    details.bonus_base = vec![SavedBonus { kind: 2, bonus: 0, value: 0.9, qualifier: "test_chain".into(), ..Default::default() }];
+    // B governs A's region 12, and region 11 pays no tax.
+    m.world.faction_details.entry(B).or_default().posts.push(super::details::GovernmentPost {
+        id: 1,
+        key: "governor_europe".into(),
+        holder: None,
+        governorship: Some(super::details::Governorship {
+            taxes: super::details::GovernorshipTaxes { lower: 2, upper: 2, lower_rate: 15, upper_rate: 15 },
+            theatre_id: 1,
+            regions: vec![RegionId(12)],
+            faction: B,
+            flags: (false, false),
+        }),
+    });
+    m.world.regions.get_mut(&RegionId(11)).unwrap().tax_exempt = true;
+
+    let fx = Effects::compute(&m);
+    let new_levels = m.new_levels_by_slot_type();
+    let bits = |set: &super::effects::EffectSet| set.values.iter().map(|(k, v)| (k.clone(), v.to_bits())).collect::<Vec<_>>();
+    for r in m.world.regions.values() {
+        let old = economy::region_effect_set(&m, r);
+        let new = economy::region_effect_set_from(&m, &fx, r);
+        assert_eq!(bits(&new), bits(&old), "region {:?}", r.id);
+        assert!(!new.is_empty());
+        assert_eq!(economy::public_order_in(&m, r, &new), economy::public_order(&m, r.id), "region {:?}", r.id);
+        assert_eq!(
+            m.region_construction_options(r.id, Some(&new_levels), Some(&new)),
+            m.region_construction_options(r.id, Some(&new_levels), None),
+            "region {:?}",
+            r.id
+        );
+    }
 }

@@ -2399,32 +2399,36 @@ impl CampaignModel {
         new_levels: Option<&BTreeMap<&str, Vec<&str>>>,
     ) -> Vec<ConstructionOption> {
         let Some(r) = self.world.regions.get(&region) else { return Vec::new() };
-        self.slot_options(r, slot, new_levels, &mut None)
+        self.slot_options(r, slot, new_levels, None, &mut None)
     }
 
     /// [`Self::construction_options_in`] for every slot of `region` (the slots, the walls, the road), with
-    /// the region's effect set built once for all of them instead of once per slot.
+    /// the region's effect set built once for all of them instead of once per slot, or `set` when the caller
+    /// already holds it ([`super::economy::region_effect_set`] of `region`).
     pub fn region_construction_options(
         &self,
         region: RegionId,
         new_levels: Option<&BTreeMap<&str, Vec<&str>>>,
+        set: Option<&super::effects::EffectSet>,
     ) -> Vec<(SlotRef, Vec<ConstructionOption>)> {
         let Some(r) = self.world.regions.get(&region) else { return Vec::new() };
-        let mut set = None;
+        let mut built = None;
         (0..r.slots.len())
             .map(SlotRef::Slot)
             .chain([SlotRef::Walls, SlotRef::Road])
-            .map(|slot| (slot, self.slot_options(r, slot, new_levels, &mut set)))
+            .map(|slot| (slot, self.slot_options(r, slot, new_levels, set, &mut built)))
             .collect()
     }
 
-    /// One slot's option list; `set` holds the region's effect set, built at the first slot that needs it.
+    /// One slot's option list. `given` is the region's effect set if the caller holds it; else it is built
+    /// into `built` at the first slot that needs it.
     fn slot_options(
         &self,
         r: &super::world::Region,
         slot: SlotRef,
         new_levels: Option<&BTreeMap<&str, Vec<&str>>>,
-        set: &mut Option<super::effects::EffectSet>,
+        given: Option<&super::effects::EffectSet>,
+        built: &mut Option<super::effects::EffectSet>,
     ) -> Vec<ConstructionOption> {
         let Some((slot_type, standing)) = r.construction_slot(slot) else { return Vec::new() };
         if r.construction.iter().any(|c| c.slot == slot) || !r.slot_held(slot) {
@@ -2437,7 +2441,10 @@ impl CampaignModel {
         let owner = r.owner;
         let treasury = self.world.factions.get(&owner).map_or(0, |f| f.treasury);
         // The region's effect set, built once for the whole list as `0x00B43880` does.
-        let set = set.get_or_insert_with(|| super::economy::region_effect_set(self, r));
+        let set = match given {
+            Some(set) => set,
+            None => built.get_or_insert_with(|| super::economy::region_effect_set(self, r)),
+        };
         candidates.into_iter().filter_map(|k| self.slot_option(owner, treasury, slot_type, k, set)).collect()
     }
 

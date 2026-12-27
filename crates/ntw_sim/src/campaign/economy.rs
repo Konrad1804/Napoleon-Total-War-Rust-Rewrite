@@ -1364,10 +1364,22 @@ impl ClassPublicOrder {
 /// its traits (region +0x1DC, [`super::effects::region_trait_set`]), the governing faction's sum
 /// (`governing_faction`) and the tax-level bundles of both classes (compiled through the effect mapping).
 pub fn region_effect_set(model: &CampaignModel, reg: &Region) -> super::effects::EffectSet {
-    let rules = &model.rules;
     // The faction part comes from the governing faction (normally the owner).
     let gov = governing_faction(model, reg);
-    let mut set = super::effects::Effects::faction_sum(model, gov);
+    region_parts_onto(model, reg, gov, super::effects::Effects::faction_sum(model, gov))
+}
+
+/// [`region_effect_set`] with the faction part copied from `fx` instead of summed again: the same sources
+/// in the same order, so the same values. `fx` must be `Effects::compute` of `model` as it is now.
+pub fn region_effect_set_from(model: &CampaignModel, fx: &super::effects::Effects, reg: &Region) -> super::effects::EffectSet {
+    let gov = governing_faction(model, reg);
+    let faction = fx.faction.get(&gov).map_or_else(|| super::effects::Effects::faction_sum(model, gov), Clone::clone);
+    region_parts_onto(model, reg, gov, faction)
+}
+
+/// The region's own parts of [`region_effect_set`] added to `set`, the sum of its governing faction `gov`.
+fn region_parts_onto(model: &CampaignModel, reg: &Region, gov: FactionId, mut set: super::effects::EffectSet) -> super::effects::EffectSet {
+    let rules = &model.rules;
     for b in reg.effect_buildings() {
         if let Some(s) = rules.effects.building_local().get(&b.level_key) {
             set.merge(s);
@@ -1500,7 +1512,16 @@ pub fn public_order_factors_with(
 /// See [`PublicOrder`]: the totals of the government's lower and upper classes (see
 /// [`public_order_factors`]).
 pub fn public_order(model: &CampaignModel, region: RegionId) -> PublicOrder {
-    let (upper, lower) = governed_class_factors(model, region);
+    order_totals(governed_class_factors(model, region))
+}
+
+/// [`public_order`] from the region's effect set ([`region_effect_set`]) its caller already holds.
+pub fn public_order_in(model: &CampaignModel, reg: &Region, set: &super::effects::EffectSet) -> PublicOrder {
+    let factors = public_order_factors_with(model, reg, set, &reg.religions, &reg.class_bases, garrison_units(model, reg));
+    order_totals(governed_classes(model, reg, factors))
+}
+
+fn order_totals((upper, lower): (Option<ClassPublicOrder>, Option<ClassPublicOrder>)) -> PublicOrder {
     let total = |c: Option<ClassPublicOrder>| c.map_or(0.0, |f| f.total() as f32);
     PublicOrder { lower: total(lower), upper: total(upper) }
 }

@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ntw_sim::campaign::rules::TaxClass;
 use ntw_sim::campaign::commands::UnitTypeCounts;
 use ntw_sim::campaign::details::DIPLOMACY_OPTIONS;
+use ntw_sim::campaign::effects::EffectSet;
 use ntw_sim::campaign::{CampaignModel, CharacterId, FactionId, ForceId, RegionId, SlotRef, Stance};
 
 use super::data::{AiUnitInfo, CampaignAiData};
@@ -309,9 +310,11 @@ impl AiWorld {
                     })
                     .collect()
             });
+            // The region's effect set, built once for its options, prices and public order.
+            let set = fx.as_ref().map(|fx| ntw_sim::campaign::economy::region_effect_set_from(m, fx, r));
             // The model's option rule, with its permission and script-restriction tests (empty without rules).
-            let build_options = build_options(m, &new_levels, r);
-            let (recruit_capacity, recruitable) = if has_rules {
+            let build_options = build_options(m, &new_levels, r, set.as_ref());
+            let (recruit_capacity, recruitable) = if let Some(set) = &set {
                 let used = r
                     .recruitment_queue
                     .iter()
@@ -319,7 +322,7 @@ impl AiWorld {
                     .count() as u32;
                 let cap = m.recruitment_points_with(fx.as_ref().expect("has rules"), r.id, false).saturating_sub(used);
                 let entries = if faction.is_none_or(|f| f == r.owner) {
-                    recruitable_entries(m, r, unit_counts.entry(r.owner).or_insert_with(|| m.unit_type_counts(r.owner)))
+                    recruitable_entries(m, r, set, unit_counts.entry(r.owner).or_insert_with(|| m.unit_type_counts(r.owner)))
                 } else {
                     Vec::new()
                 };
@@ -342,8 +345,8 @@ impl AiWorld {
                     constructing: !r.construction.is_empty(),
                     value,
                     gdp: r.gdp,
-                    public_order: has_rules.then(|| {
-                        let po = ntw_sim::campaign::economy::public_order(m, r.id);
+                    public_order: set.as_ref().map(|set| {
+                        let po = ntw_sim::campaign::economy::public_order_in(m, r, set);
                         [po.lower, po.upper]
                     }),
                     schools,
@@ -529,17 +532,16 @@ impl AiWorld {
 }
 
 /// Region `r`'s recruitable entries for its owner, priced and flagged by the model's own functions (the ones
-/// the queue command uses), in unit key order. The region's effect set is built once for all of them, and
-/// `counts` (the owner's unit-type counts) once per snapshot.
-fn recruitable_entries(m: &CampaignModel, r: &ntw_sim::campaign::Region, counts: &UnitTypeCounts<'_>) -> Vec<AiRecruitable> {
-    let set = ntw_sim::campaign::economy::region_effect_set(m, r);
+/// the queue command uses), in unit key order, priced with the region's effect set `set`;
+/// `counts` (the owner's unit-type counts) are built once per snapshot.
+fn recruitable_entries(m: &CampaignModel, r: &ntw_sim::campaign::Region, set: &EffectSet, counts: &UnitTypeCounts<'_>) -> Vec<AiRecruitable> {
     let room = [m.recruitment_queue_room(r, false), m.recruitment_queue_room(r, true)];
     let mut out: Vec<AiRecruitable> = m
         .recruitable_units(r.id)
         .into_iter()
         .filter_map(|entry| {
             let unit = m.rules.units.get(&entry.unit_key)?;
-            let cost = ntw_sim::campaign::economy::recruitment_cost_in(&m.rules, &set, &entry.unit_key, unit);
+            let cost = ntw_sim::campaign::economy::recruitment_cost_in(&m.rules, set, &entry.unit_key, unit);
             let flags = m.recruitable_entry_flags(r, &entry, unit, cost, counts);
             let cap_room = counts.cap_room(&entry.unit_key, unit);
             let queue_room = room[usize::from(unit.is_naval)];
@@ -553,10 +555,15 @@ fn recruitable_entries(m: &CampaignModel, r: &ntw_sim::campaign::Region, counts:
 /// What region `r` can build now: the model's one option rule
 /// (`CampaignModel::region_construction_options`) for every slot, the walls and the road, keeping the
 /// researched levels (the command's `can_build` refuses the others). `new_levels` is the model's
-/// level-0 index, built once per snapshot.
-fn build_options(m: &CampaignModel, new_levels: &BTreeMap<&str, Vec<&str>>, r: &ntw_sim::campaign::Region) -> Vec<BuildOption> {
+/// level-0 index, built once per snapshot; `set` the region's effect set if the caller holds it.
+fn build_options(
+    m: &CampaignModel,
+    new_levels: &BTreeMap<&str, Vec<&str>>,
+    r: &ntw_sim::campaign::Region,
+    set: Option<&EffectSet>,
+) -> Vec<BuildOption> {
     let mut out = Vec::new();
-    for (slot, options) in m.region_construction_options(r.id, Some(new_levels)) {
+    for (slot, options) in m.region_construction_options(r.id, Some(new_levels), set) {
         let from = r.construction_slot(slot).and_then(|(_, b)| b).map(|b| b.level_key.clone());
         for o in options.into_iter().filter(|o| o.tech) {
             out.push(BuildOption { slot, level_key: o.level_key, from: from.clone(), cost: o.cost });
