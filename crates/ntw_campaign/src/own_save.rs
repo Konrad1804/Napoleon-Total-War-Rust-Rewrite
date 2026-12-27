@@ -505,6 +505,8 @@ pub fn read_with_start(bytes: &[u8], db: &GameDatabase, start: impl FnOnce() -> 
 
 /// The last steps of every load ([`read_with_start`]), whatever the save's version.
 fn finish_load(model: &mut CampaignModel) {
+    // First, the flags the steps below read (`CampaignModel::in_the_game`).
+    crate::fill_out_of_game_flags(model);
     // Each running record as the exe's load leaves one (`0x00B95B90`, as for the original's save in
     // `crate::read_esf`): the tracked categories booked again by their trackers, the script's
     // `other_income_mod` entries dropped (the scripts add them again).

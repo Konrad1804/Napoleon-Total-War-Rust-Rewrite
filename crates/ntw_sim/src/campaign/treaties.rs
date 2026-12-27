@@ -1657,8 +1657,8 @@ impl CampaignModel {
     }
 
     /// A faction still in the game: the exe's faction +0x824 clear ([`super::details::FactionDetails::out_of_game`],
-    /// CONFIRMED). An own save from before the flag was kept lacks it; then the flag is derived as the exe
-    /// derives it ([`Self::out_of_game_by_startpos_rule`]).
+    /// CONFIRMED). Every load fills a flag its file lacks ([`Self::fill_out_of_game_flags`]); only a model
+    /// built in code can still lack it, and is answered by [`Self::out_of_game_by_startpos_rule`].
     pub fn in_the_game(&self, f: FactionId) -> bool {
         match self.world.faction_details.get(&f).and_then(|d| d.out_of_game) {
             Some(out) => !out,
@@ -1676,6 +1676,25 @@ impl CampaignModel {
         !self.is_rebel_faction(f) && self.in_the_game(f)
     }
 
+    /// The load step for an own save from before the flag was kept (or a `FACTION` record
+    /// without it): every faction with no out-of-game flag gets it once from
+    /// [`Self::out_of_game_by_startpos_rule`] on the loaded world, so the answer no longer moves with the
+    /// world; only the destruction and the re-emergence change it afterwards. A loaded flag is kept.
+    /// Returns how many were filled.
+    pub fn fill_out_of_game_flags(&mut self) -> usize {
+        let missing: Vec<(FactionId, bool)> = self
+            .world
+            .factions
+            .keys()
+            .filter(|f| self.world.faction_details.get(f).is_none_or(|d| d.out_of_game.is_none()))
+            .map(|&f| (f, self.out_of_game_by_startpos_rule(f)))
+            .collect();
+        for &(f, out) in &missing {
+            self.world.faction_details.entry(f).or_default().out_of_game = Some(out);
+        }
+        missing.len()
+    }
+
     /// The exe's own rule for faction +0x824 (`UpdateFactionOutOfGameFlag` `0x008B4330`, CONFIRMED): a
     /// faction is out of the game when it holds no region and every character of its list holds a
     /// government post (character +0x2B8, the post handle `0x009CB1E0` sets; a faction with no character
@@ -1686,7 +1705,7 @@ impl CampaignModel {
     /// (`0x008AE6E0`: a region again) clears it, both agreeing with this rule (the other byte writers of
     /// +0x824 are the three faction constructors' clears and the loader). It differs from the stored flag only for a faction that starts in
     /// the game without a region and later loses every character holding no post: the exe keeps it in
-    /// the game, which an own save without the flag cannot show. The rebels are never tested (the loop at
+    /// the game, which a load of a save without the flag cannot show. The rebels are never tested (the loop at
     /// `0x0090C860` walks the faction list, which they are not in): their flag stays clear, as it is in all
     /// eight vanilla start positions (real-install test `loads_all_eight_startpos`, where the rule gives
     /// every other faction's stored flag).

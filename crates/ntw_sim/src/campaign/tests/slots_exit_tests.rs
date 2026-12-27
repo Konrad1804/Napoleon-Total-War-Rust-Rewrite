@@ -666,6 +666,29 @@ fn the_out_of_game_rule_needs_no_region_and_only_post_holders() {
     assert!(m.is_rebel_faction(B) && !m.out_of_game_by_startpos_rule(B));
 }
 
+/// A save without the flag gets it once at load, by the startpos rule, and it then stays while the world
+/// changes; a flag the save carries is kept, also where the rule disagrees.
+#[test]
+fn a_load_fills_a_missing_out_of_game_flag_once() {
+    let flag = |m: &CampaignModel, f| m.world.faction_details.get(&f).and_then(|d| d.out_of_game);
+    let mut m = test_model();
+    set_details(&mut m, A, Some(10), true);
+    for f in [B, C] {
+        m.world.faction_details.remove(&f);
+    }
+    assert_eq!(m.fill_out_of_game_flags(), 2);
+    assert_eq!((flag(&m, A), flag(&m, B), flag(&m, C)), (Some(true), Some(false), Some(true)));
+    // C gains a region and B loses every region and character: the rule would now answer otherwise.
+    for r in m.world.regions.values_mut() {
+        r.owner = C;
+    }
+    m.world.characters.retain(|_, c| c.faction != B);
+    assert!(!m.out_of_game_by_startpos_rule(C) && m.out_of_game_by_startpos_rule(B));
+    assert!(!m.in_the_game(C) && m.in_the_game(B));
+    assert_eq!(m.fill_out_of_game_flags(), 0);
+    assert_eq!((flag(&m, B), flag(&m, C)), (Some(false), Some(true)));
+}
+
 /// A return without the liberation flag (`0x00B2BC10` / `0x00B72AC0`): an AI previous owner costs 50
 /// attitude on the returning faction's record and 25 on its own; a human previous owner means war.
 #[test]

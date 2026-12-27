@@ -438,6 +438,7 @@ fn build(esf: &EsfFile, kind: FileKind, db: &GameDatabase) -> Result<LoadedCampa
         model.cai_rng = cai_rng;
     }
     attach_rules(&mut model, db, &campaign_key);
+    fill_out_of_game_flags(&mut model);
     // Held trait levels from their points (the save holds none: `ntw_sim::campaign::characters::load_trait_levels`).
     ntw_sim::campaign::characters::load_trait_levels(&mut model);
     // A repair our ESF writer stored as an upgrade to the standing level before it wrote item type 2 (an
@@ -600,6 +601,15 @@ fn read_cai_rng(model_rec: &EsfRecord) -> Option<CaRng> {
         }
     }
     state.map(CaRng::new)
+}
+
+/// The one load step for the out-of-game flags (`CampaignModel::fill_out_of_game_flags`), for an
+/// original file and an own save alike.
+pub(crate) fn fill_out_of_game_flags(model: &mut CampaignModel) {
+    let n = model.fill_out_of_game_flags();
+    if n > 0 {
+        log::info!("load: {n} factions have no out-of-game flag; set by the startpos rule");
+    }
 }
 
 /// Gives the model the campaign's rules from the DB (game data, not state: rebuilt on every load,
