@@ -5917,6 +5917,11 @@ further here).
     Not traced: the queuer's other paths (`0x009D3250`: a message kept for
     a hotseat faction that is not the local one; a row whose loc string is missing posts nothing,
     `0x00F57390`);
+    the no-row leak: `0x009D3250`'s no-row path jumps at `0x009D3930` to `0x009D3991`, which skips the
+    destroy at `0x009D398F` (a probable ORIGINAL BUG, now only in the plate). Ours, on a missing
+    `message_event_strings` row: `CampaignModel::message_event_row` returns `None` and nothing is
+    queued; the caller `campaign_ally_war_call` (ntw_script `ui/campaign/ally_attacked.rs`) logs once
+    (`UNKNOWN message_event_strings has no … row`) and shows no message;
   - an AI ally decides through the AI (`0x00AAA950` → `0x00AAA920`, §6).
   - Join (`join_war`): the joined list (`0x00B274E0`), the ally's own `0x00B26700`(enemy, ally, 0, 0) unless
     already at war, then `0x00B0CCE0` on the side's record for the ally and the ally's for the side
