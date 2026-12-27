@@ -345,3 +345,65 @@ fn smoothed_paths_stay_walkable() {
         assert_eq!(off, 0, "{}", m.name);
     }
 }
+
+/// The original's inside test (`0x00B1FA80`, CONFIRMED) on raw Fixed20: a polygon holds its west
+/// and south edges and not its east and north ones.
+fn holds(outline: &[(i32, i32)], p: (i32, i32)) -> bool {
+    let Some(&last) = outline.last() else { return false };
+    let (mut a, mut hit) = (last, false);
+    for &b in outline {
+        let (lo, hi) = if (a.1, a.0) <= (b.1, b.0) { (a, b) } else { (b, a) };
+        if lo.1 <= p.1 && p.1 < hi.1 {
+            let l = (i64::from(hi.0) - i64::from(lo.0)) * (i64::from(p.1) - i64::from(lo.1));
+            let r = (i64::from(hi.1) - i64::from(lo.1)) * (i64::from(p.0) - i64::from(lo.0));
+            hit ^= l <= r;
+        }
+        a = b;
+    }
+    hit
+}
+
+/// The place a new army is put ([`View::free_spot`], used by `free_spot_near`) is held by a land
+/// or road polygon (exact Fixed20 test), at and around every land settlement of the real maps.
+/// Also counts the spots where the single-precision `polygon_at` names another polygon: a spot a
+/// few raw units inside an edge rounds onto it.
+///
+/// [`View::free_spot`]: ntw_sim::campaign::polypath::View::free_spot
+#[test]
+fn free_spots_are_on_land_or_road() {
+    const UNIT: f64 = (1 << 20) as f64;
+    for m in maps() {
+        let pm = build(&m);
+        let (mut towns, mut tried, mut found, mut town_found, mut float_off) = (0, 0, 0, 0, 0);
+        let mut bad = Vec::new();
+        let mut outline = Vec::new();
+        for r in m.regions.regions.iter().filter(|r| !r.is_sea) {
+            let Some(s) = &r.settlement else { continue };
+            towns += 1;
+            for d in [(0.0, 0.0), (0.5, 0.0), (-0.5, 0.0), (0.0, 0.5), (0.0, -0.5), (1.0, 1.0), (-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0)] {
+                let at = (((f64::from(s.position.0) + d.0) * UNIT) as i32, ((f64::from(s.position.1) + d.1) * UNIT) as i32);
+                tried += 1;
+                let Some(q) = pm.view().free_spot(at, None) else { continue };
+                found += 1;
+                town_found += usize::from(d == (0.0, 0.0));
+                let land_or_road = |p: usize| matches!(pm.kind[p], kind::LAND | kind::ROAD);
+                let held = (0..pm.len()).filter(|&p| land_or_road(p)).any(|p| {
+                    pm.view().outline_fixed_into(p, &mut outline);
+                    holds(&outline, q)
+                });
+                if !held {
+                    bad.push((r.key.as_str(), d, q));
+                }
+                let (x, z) = ((f64::from(q.0) / UNIT) as f32, (f64::from(q.1) / UNIT) as f32);
+                float_off += usize::from(!pm.polygon_at(x, z).is_some_and(land_or_road));
+            }
+        }
+        println!(
+            "{}: {found}/{tried} points have a free spot ({town_found}/{towns} settlements); {} held by no land/road polygon; polygon_at (f32) names none for {float_off}",
+            m.name,
+            bad.len()
+        );
+        assert!(town_found > 0, "{}: no settlement has a free spot", m.name);
+        assert!(bad.is_empty(), "{}: {bad:?}", m.name);
+    }
+}
