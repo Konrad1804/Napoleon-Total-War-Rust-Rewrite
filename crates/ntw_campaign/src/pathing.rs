@@ -20,7 +20,9 @@
 //! `pathfinding.esf` (or if it does not read) the old raster of `regions.esf` triangles and road
 //! splines is used instead, with our PROVISIONAL raster A*.
 
-use ntw_formats::campaign_map::{CampaignMap, MapRegion, DISPLAY_TO_LOGIC};
+use std::collections::HashMap;
+
+use ntw_formats::campaign_map::{CampaignMap, MapRegion, RegionMap, DISPLAY_TO_LOGIC};
 use ntw_formats::campaign_pathfinding::{point_in_polygon, GridCell, PathfindingArea, PathfindingFile, PolygonKind};
 use ntw_sim::campaign::pathing::{CellKind, PathGrid};
 use ntw_sim::campaign::polypath::{CellInput, PolyInput, PolyMap};
@@ -68,6 +70,8 @@ pub fn grid_from_pathfinding(pf: &PathfindingFile, map: &CampaignMap) -> Option<
     let (width, height) = (pg.cols * sub, pg.rows * sub);
     let mut g = PathGrid::new(pg.origin_units(), CELL_SIZE, width, height);
     g.region_keys = rm.regions.iter().map(|r| r.key.clone()).collect();
+    // The `regions.esf` region under every centre, for the cells on shared border strips.
+    let under = region_under_centres(&g, rm);
     let cells = pg.expand();
     let w = pg.cols as usize;
     for (ci, cell) in cells.iter().enumerate() {
@@ -92,7 +96,7 @@ pub fn grid_from_pathfinding(pf: &PathfindingFile, map: &CampaignMap) -> Option<
                         let r = if s.len() == 1 {
                             Some(s[0] as usize)
                         } else {
-                            rm.region_at(x, z).and_then(|r| rm.regions.iter().position(|q| q.key == r.key))
+                            (under[i] != u32::MAX).then_some(under[i] as usize)
                         };
                         (CellKind::Land, r.or(Some(s[0] as usize)))
                     }
@@ -241,6 +245,48 @@ pub fn build_grid_from_regions(map: &CampaignMap) -> PathGrid {
     g
 }
 
+/// Every grid cell's region as [`RegionMap::region_at`] answers it for the cell's centre (`u32::MAX` =
+/// none), rasterised in one pass over the triangles instead of a search of all of them per cell. The
+/// first region holding a centre wins, also on shared edges; the index is that of the first region with
+/// its key.
+fn region_under_centres(g: &PathGrid, rm: &RegionMap) -> Vec<u32> {
+    let mut out = vec![u32::MAX; g.kind.len()];
+    let v = |i: u32| rm.vertices.get(i as usize).copied().unwrap_or_default();
+    let mut first_of_key = HashMap::new();
+    for (ri, region) in rm.regions.iter().enumerate() {
+        let index = *first_of_key.entry(region.key.as_str()).or_insert_with(|| region_index(ri));
+        for t in region.areas.iter().flat_map(|a| a.faces.as_chunks::<3>().0) {
+            let (a, b, c) = (v(t[0]), v(t[1]), v(t[2]));
+            let (mut lo, mut hi) = (region.min, region.max);
+            // A triangle without area also holds the points of its line beyond its corners (all of
+            // them when its corners coincide), so it is searched over the whole region box.
+            if (b.0 - a.0) * (c.1 - a.1) != (b.1 - a.1) * (c.0 - a.0) {
+                lo = (lo.0.max(a.0.min(b.0).min(c.0)), lo.1.max(a.1.min(b.1).min(c.1)));
+                hi = (hi.0.min(a.0.max(b.0).max(c.0)), hi.1.min(a.1.max(b.1).max(c.1)));
+            }
+            for i in cells_within(g, lo, hi) {
+                let (x, z) = g.centre(i);
+                let in_box = x >= region.min.0 && x <= region.max.0 && z >= region.min.1 && z <= region.max.1;
+                if out[i] == u32::MAX && in_box && inside(a, b, c, x, z) {
+                    out[i] = index;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The grid cells that can have their centre in the box `lo`..`hi` (a cell more on a side at most).
+fn cells_within(g: &PathGrid, lo: (f32, f32), hi: (f32, f32)) -> impl Iterator<Item = usize> + use<> {
+    let cell = |p: f32, origin: f32| ((p - origin) / g.cell).floor().max(0.0) as u32;
+    let width = g.width;
+    let (c0, r0) = (cell(lo.0, g.origin.0), cell(lo.1, g.origin.1));
+    // Exclusive ends, so an empty grid gives no cells.
+    let c1 = cell(hi.0, g.origin.0).saturating_add(1).min(g.width);
+    let r1 = cell(hi.1, g.origin.1).saturating_add(1).min(g.height);
+    (r0..r1).flat_map(move |row| (c0..c1).map(move |col| (row * width + col) as usize))
+}
+
 /// Calls `f` for every grid cell whose centre lies in one of the region's `regions.esf` triangles
 /// (a cell in several of its triangles once per triangle).
 fn rasterise_region(g: &mut PathGrid, map: &CampaignMap, region: &MapRegion, mut f: impl FnMut(&mut PathGrid, usize)) {
@@ -288,6 +334,7 @@ fn region_index(i: usize) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ntw_formats::campaign_map::RegionArea;
 
     #[test]
     fn square_overlap() {
@@ -297,5 +344,50 @@ mod tests {
         // A thin strip crossing the square without a vertex inside.
         let strip = [(-5.0, 0.4), (5.0, 0.4), (5.0, 0.6), (-5.0, 0.6)];
         assert!(overlaps_square(&strip, (0.0, 0.0, 1.0, 1.0)));
+    }
+
+    /// The one-pass raster gives every cell what `RegionMap::region_at` gives its centre: shared edges
+    /// and corners through centres, overlaps, a repeated key, a region box smaller than its triangles,
+    /// and triangles without area.
+    #[test]
+    fn region_raster_matches_region_at() {
+        let region = |key: &str, min: (f32, f32), max: (f32, f32), faces: &[u32]| MapRegion {
+            key: key.into(),
+            min,
+            max,
+            areas: vec![RegionArea { faces: faces.to_vec(), outlines: Vec::new(), flags: [false; 3] }],
+            is_sea: false,
+            settlement: None,
+            neighbours: Vec::new(),
+        };
+        let all = ((0.0, 0.0), (10.0, 10.0));
+        let rm = RegionMap {
+            bounds_min: all.0,
+            bounds_max: all.1,
+            theatre: all,
+            labels: Vec::new(),
+            // 0..3 a square, 4..5 to its right (the edge x = 4.5 passes through centres), 6 a lone point.
+            vertices: vec![(0.5, 0.5), (4.5, 0.5), (4.5, 4.5), (0.5, 4.5), (8.5, 0.5), (8.5, 4.5), (2.5, 7.5)],
+            regions: vec![
+                region("west", all.0, all.1, &[0, 1, 2, 0, 2, 3]),
+                region("east", all.0, all.1, &[1, 4, 5, 1, 5, 2]),
+                region("over", (0.0, 0.0), (7.0, 3.0), &[0, 4, 5]),
+                // A line (its whole extension), then a point (every centre of the box).
+                region("line", (0.0, 5.0), (10.0, 6.0), &[3, 2, 2, 0, 2, 2]),
+                region("west", (0.0, 6.0), (3.0, 10.0), &[6, 6, 6]),
+            ],
+            trade_nodes: Vec::new(),
+            ground_types: Vec::new(),
+            black_shroud_outlines: Vec::new(),
+        };
+        let g = PathGrid::new((0.0, 0.0), 1.0, 10, 10);
+        let got = region_under_centres(&g, &rm);
+        for (i, &got) in got.iter().enumerate() {
+            let (x, z) = g.centre(i);
+            let old = rm.region_at(x, z).and_then(|r| rm.regions.iter().position(|q| q.key == r.key));
+            assert_eq!((got != u32::MAX).then_some(got as usize), old, "at ({x}, {z})");
+        }
+        // The shared edge goes to the first region, the point triangle reaches its whole box.
+        assert_eq!((got[14], got[91]), (0, 0));
     }
 }
