@@ -4911,7 +4911,9 @@ CONFIRMED from the exe unless tagged; the Ghidra names below are in the program.
         `0x008E18D0` with fTestTargetFirst = 1 at both its calls (`0x00A15817`: the hidden zone holder attacks the
         mover, fAmbush 1; `0x00A15829`: the mover attacks the holder, fAmbush 0). At `0x00A15817` (fHiddenTest
         1) `0x008E18D0` can return before any battle: when `0x00B4DDF0` rejects the holder's position and
-        `0x00B37370` (radius 10.0) finds no other to place him at, it returns at `0x008E197B`. Otherwise step 1
+        `0x00B37370` (radius 10.0) finds no other to place him at, it returns at `0x008E197B`; that early return
+        goes to `0x008E1A75`, which first restores the lifted zones (`0x009671C0` on model +0xF60, the counterpart
+        of `0x0096CBE0`). Otherwise step 1
         runs there too: two armies with fAmbush give 1 (the hidden case); otherwise a holder in a settlement gives 6 (fortification
         ≥ 0) or 9, a fort 3, a town 10, all kept by `0x00883120`, and a holder in none falls through to steps 2..6
         (polish78 2026-11-11, CONFIRMED static).
