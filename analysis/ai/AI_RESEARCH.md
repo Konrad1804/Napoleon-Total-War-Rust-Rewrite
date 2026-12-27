@@ -129,7 +129,7 @@ keeps a record only while none is held (`0x00DD58DC` TEST / CMOVZ). Pass 1 write
 default (row name +0xC, f32 value +0x18 read by MOVSS) into every record; pass 2 writes each row into the first
 record not flagged default that it belongs to (`0x00DD5996`, match `0x004F0F40`). So a later record flagged
 default keeps none of its own rows (it reads the default's values) and a row naming no record applies to
-none. Ours: `ntw_campaign::ai_personalities_from_db` (test `the_first_default_flagged_personality_is_the_default`;
+none. Ours: `ai_personalities_from_db` in `ntw_campaign` `rules.rs`, run by `rules_from_db` (test `the_first_default_flagged_personality_is_the_default`;
 each case logged once per load); the own-else-default lookup `AiPersonalities::tunable` gives the two passes.
 
 ### 2.2 Battle AI data

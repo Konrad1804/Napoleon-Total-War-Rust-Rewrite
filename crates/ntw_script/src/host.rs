@@ -552,6 +552,8 @@ fn fire_and_drain(lua: &Lua, state: &Shared, gate: &EventGate, name: &str, ctx: 
 /// entry point that runs Lua ends with this, so no queued event is still waiting when the game saves
 /// (the queue is not saved). What fired is kept in `ScriptState::fired_events` for the next command
 /// or turn step to return.
+/// PROVISIONAL: after `SavingGame` the save's `save_value` slots are already taken, so what a handler
+/// of a queued event keeps in Lua is not in that save.
 /// PROVISIONAL order: they fire after the batch whose handler issued the command. The exe has no
 /// queue: a command posts its events at once (`0x00E30700`), so their handlers run inside the
 /// handler that issued the command, before its next line (CONFIRMED; the design that matches it is

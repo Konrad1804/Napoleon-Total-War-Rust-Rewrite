@@ -5214,7 +5214,8 @@ Ghidra: EOL comments at `0x008F28E1`, `0x008F28E7`, `0x008F2B35`, `0x008F2B40`, 
   hook), and a human's command fires its events right after it: PROVISIONAL until the design of "Order" is built.
   (The +0x870 event itself has no script listener: msglisteners 2026-10-22.)
 - Events a script command queues (`grant_faction_handover`, `ScriptState::script_events`) are fired by
-  `ScriptHost::fire_script_events` through the same `fire_all` after each batch, so they are returned too.
+  `drain_script_events` (`host.rs`) through the same `fire_all_in` after every host entry point that runs Lua,
+  so none is waiting at a save; the next command or turn step returns them.
   `force_make_peace` and `force_declare_war` queue theirs the same way (forcepeace 2026-10-21; they were dropped).
   The exe runs their handlers inside the handler that issued the command ("Order" below); ours after its batch.
 
@@ -5425,7 +5426,7 @@ plain call chain, the exe's order is the order of the posts in its code:
   once.)
 Ours differs in all three (PROVISIONAL, tagged in `host.rs`): `CampaignModel::apply` returns a command's events
 and the host fires them after the whole command; events a script command causes wait in
-`ScriptState::script_events` until the handler batch ends (`fire_script_events`); the AI hook holds the state for
+`ScriptState::script_events` until the handler batch ends (`drain_script_events`); the AI hook holds the state for
 the faction's whole turn and its events fire after all orders. A handler that only reads what its context names
 gets the same answer; one that reads state the command changes after the post (the owner in the protectorate
 handler) or relies on a nested event having run does not.
@@ -5441,7 +5442,7 @@ Design for the match (not built; one event path, no second queue):
    cell, `fire_in`, model out again. So a handler's bindings borrow the state as they do today, a handler's
    command goes through the same helper on the live model, and its events' handlers run inside it, nested, as in
    the exe. No borrow is held across Lua (today's rule) and nothing is queued.
-3. `ScriptState::script_events` and `fire_script_events` go: a script command's events are delivered by the sink
+3. `ScriptState::script_events` and `drain_script_events` go: a script command's events are delivered by the sink
    inside the command, and the binding hands the `(event, report)` pairs to the host's result list.
 4. The AI hook (`AiTurnHook`) gets the helper instead of `&mut ScriptState`, so `ntw_ai` `driver::play_faction`
    applies each order through it: each order's events before the next order. That file changes by its `apply`
