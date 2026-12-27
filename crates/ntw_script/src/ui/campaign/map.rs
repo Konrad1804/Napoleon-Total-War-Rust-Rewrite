@@ -311,14 +311,15 @@ pub(super) fn install(lua: &Lua, inner: &Rc<Inner>, ui: &Rc<CampaignUi>, t: &Tab
     // `CampaignUI.RegionsPublicOrders(details.Region.Region)`. So the changes are 0-based indices
     // into the template's `change_rates`, and `Region.Region` is the region's address (INFERRED: it
     // is what RegionsPublicOrders takes). IsCapital from the owner's capital (CAMPAIGN_DATA.md §3).
-    // PROVISIONAL: both changes index 0, no religion.
+    // WealthChange is the stored trend (region +0xC4), as the region info table's. PROVISIONAL (this
+    // handler's own sources are not traced): that trend here, PopulationChange index 0, no religion.
     f!("__LabelDetails", |lua, inner, ui, a: Value| {
         let Some(r) = entity_of(&a, TAG_REGION).map(|r| RegionId(r as u32)) else { return Ok(Value::Nil) };
-        let (key, owner, gdp, pop) = {
+        let (key, owner, gdp, pop, wealth_trend) = {
             let m = ui.model();
             let Some(reg) = m.world.regions.get(&r) else { return Ok(Value::Nil) };
             let owner = m.world.factions.get(&reg.owner).map(|f| f.key.clone()).unwrap_or_default();
-            (reg.key.clone(), owner, reg.gdp, reg.population)
+            (reg.key.clone(), owner, reg.gdp, reg.population, reg.town_wealth_refresh.trend)
         };
         let t = lua.create_table()?;
         t.set("Name", ui.settlement_name(&inner, r))?;
@@ -328,7 +329,7 @@ pub(super) fn install(lua: &Lua, inner: &Rc<Inner>, ui: &Rc<CampaignUi>, t: &Tab
         rt.set("Address", region_value(&ui, r))?;
         rt.set("Region", region_value(&ui, r))?;
         rt.set("Wealth", gdp)?;
-        rt.set("WealthChange", 0)?;
+        rt.set("WealthChange", wealth_trend)?;
         rt.set("PopulationChange", 0)?;
         rt.set("ReligionKey", "")?;
         t.set("Region", rt)?;

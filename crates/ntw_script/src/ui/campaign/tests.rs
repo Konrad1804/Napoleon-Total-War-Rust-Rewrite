@@ -2434,3 +2434,12 @@ fn can_end_turn_asks_the_turn_and_what_waits() {
     assert!(hud._scripts.state().model.check_end_turn().is_err(), "the end of turn itself is still refused");
     assert!(hud.errors().is_empty(), "{:?}", hud.errors());
 }
+
+#[test]
+fn the_region_label_shows_the_stored_wealth_trend() {
+    let hud = test_hud();
+    hud._scripts.state_mut().model.world.regions.get_mut(&REGION).unwrap().town_wealth_refresh.trend = 4;
+    hud.host.lua().globals().set("r", hud.region_addr(REGION)).unwrap();
+    let change: u32 = hud.host.lua().load("return CampaignUI.__LabelDetails(r).Region.WealthChange").eval().unwrap();
+    assert_eq!(change, 4);
+}
