@@ -2443,3 +2443,24 @@ fn the_region_label_shows_the_stored_wealth_trend() {
     let change: u32 = hud.host.lua().load("return CampaignUI.__LabelDetails(r).Region.WealthChange").eval().unwrap();
     assert_eq!(change, 4);
 }
+
+#[test]
+fn the_region_label_and_list_show_the_projected_changes() {
+    let hud = test_hud();
+    hud._scripts.state_mut().model.world.regions.get_mut(&REGION).unwrap().town_wealth_refresh.trend = 4;
+    let expected = {
+        let st = hud._scripts.state_mut();
+        ntw_sim::campaign::population::project(&st.model, REGION).unwrap().predicted.trend
+    };
+    let lua = hud.host.lua();
+    lua.globals().set("r", hud.region_addr(REGION)).unwrap();
+    lua.globals().set("f", HUMAN).unwrap();
+    let got: (u32, u32, u32) = lua
+        .load(
+            "local row = CampaignUI.RetrieveFactionRegionList(f)[1] \
+             return CampaignUI.__LabelDetails(r).Region.PopulationChange, row.PopulationChange, row.WealthChange",
+        )
+        .eval()
+        .unwrap();
+    assert_eq!(got, (expected, expected, 4));
+}

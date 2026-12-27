@@ -1,6 +1,7 @@
 //! The campaign map's HUD parts: the radar and theatres, the settlement labels and the Lists panel.
 
 use super::*;
+use ntw_sim::campaign::population;
 
 /// A theatre's on-screen name: loc `campaign_map_playable_areas_onscreen_name_<key>` (CONFIRMED
 /// key, e.g. "... _1244818741" = "Europe"), else the area key.
@@ -312,14 +313,15 @@ pub(super) fn install(lua: &Lua, inner: &Rc<Inner>, ui: &Rc<CampaignUi>, t: &Tab
     // into the template's `change_rates`, and `Region.Region` is the region's address (INFERRED: it
     // is what RegionsPublicOrders takes). IsCapital from the owner's capital (CAMPAIGN_DATA.md §3).
     // WealthChange is the stored trend (region +0xC4), as the region info table's. PROVISIONAL (this
-    // handler's own sources are not traced): that trend here, PopulationChange index 0, no religion.
+    // handler's own sources are not traced): both changes as the region info table's, no religion.
     f!("__LabelDetails", |lua, inner, ui, a: Value| {
         let Some(r) = entity_of(&a, TAG_REGION).map(|r| RegionId(r as u32)) else { return Ok(Value::Nil) };
-        let (key, owner, gdp, pop, wealth_trend) = {
+        let (key, owner, gdp, pop, wealth_trend, pop_trend) = {
             let m = ui.model();
             let Some(reg) = m.world.regions.get(&r) else { return Ok(Value::Nil) };
             let owner = m.world.factions.get(&reg.owner).map(|f| f.key.clone()).unwrap_or_default();
-            (reg.key.clone(), owner, reg.gdp, reg.population, reg.town_wealth_refresh.trend)
+            let Some(projection) = population::project(&m, r) else { return Ok(Value::Nil) };
+            (reg.key.clone(), owner, reg.gdp, reg.population, reg.town_wealth_refresh.trend, projection.predicted.trend)
         };
         let t = lua.create_table()?;
         t.set("Name", ui.settlement_name(&inner, r))?;
@@ -330,7 +332,7 @@ pub(super) fn install(lua: &Lua, inner: &Rc<Inner>, ui: &Rc<CampaignUi>, t: &Tab
         rt.set("Region", region_value(&ui, r))?;
         rt.set("Wealth", gdp)?;
         rt.set("WealthChange", wealth_trend)?;
-        rt.set("PopulationChange", 0)?;
+        rt.set("PopulationChange", pop_trend)?;
         rt.set("ReligionKey", "")?;
         t.set("Region", rt)?;
         t.set("IsCapital", ui.model().world.is_capital(r))?;
@@ -368,7 +370,8 @@ pub(super) fn install(lua: &Lua, inner: &Rc<Inner>, ui: &Rc<CampaignUi>, t: &Tab
     // RetrieveFactionAgentsList(faction) → {{Address, Name, Location, AgentType, ActionPoints,
     // ActionPointsPerTurn}...}
     // PROVISIONAL: a character without a name in the model shows his agent type; Location is the
-    // region of the nearest settlement; changes 0; tax rates from the faction's levels.
+    // region of the nearest settlement; tax rates from the faction's levels; the region rows' changes are
+    // the region info table's (their sources in this handler are not traced).
     // The fog of war (INFERRED, as for the labels): another faction's force is listed only when the
     // player knows its commander ([`agents::knows_character`], CONFIRMED: the hidden-flag test and
     // the exposed lists), so an army hidden in the fog stays off the list.
@@ -397,16 +400,20 @@ pub(super) fn install(lua: &Lua, inner: &Rc<Inner>, ui: &Rc<CampaignUi>, t: &Tab
     });
     f!("RetrieveFactionRegionList", |lua, inner, ui, faction: Option<String>| {
         let key = faction.unwrap_or_else(|| ui.link.human.clone());
-        let rows: Vec<(RegionId, String, u32, u32, f32, f32)> = {
+        // Address, key, GDP, population, upper and lower order, wealth and population trend.
+        type Row = (RegionId, String, u32, u32, f32, f32, u32, u32);
+        let rows: Vec<Row> = {
             let m = ui.model();
             let Some(f) = m.faction_by_key(&key).map(|f| f.id) else { return lua.create_table() };
             m.world
                 .regions
                 .values()
                 .filter(|r| r.owner == f)
-                .map(|r| {
+                .filter_map(|r| {
                     let po = ntw_sim::campaign::economy::public_order(&m, r.id);
-                    (r.id, r.key.clone(), r.gdp, r.population, po.upper, po.lower)
+                    // `None` only for a region not in the campaign.
+                    let pop_trend = population::project(&m, r.id)?.predicted.trend;
+                    Some((r.id, r.key.clone(), r.gdp, r.population, po.upper, po.lower, r.town_wealth_refresh.trend, pop_trend))
                 })
                 .collect()
         };
@@ -415,7 +422,7 @@ pub(super) fn install(lua: &Lua, inner: &Rc<Inner>, ui: &Rc<CampaignUi>, t: &Tab
             m.faction_by_key(&key).map_or((0, 0), |f| (m.rules.tax_rate(&f.tax_upper), m.rules.tax_rate(&f.tax_lower)))
         };
         let out = lua.create_table()?;
-        for (i, (r, rkey, gdp, pop, upper, lower)) in rows.iter().enumerate() {
+        for (i, (r, rkey, gdp, pop, upper, lower, wealth_trend, pop_trend)) in rows.iter().enumerate() {
             let e = lua.create_table()?;
             e.set("Address", region_value(&ui, *r))?;
             e.set("Name", region_name(&inner.loc, rkey))?;
@@ -423,10 +430,10 @@ pub(super) fn install(lua: &Lua, inner: &Rc<Inner>, ui: &Rc<CampaignUi>, t: &Tab
             e.set("SettlementAddress", region_value(&ui, *r))?;
             e.set("IsCapital", ui.model().world.is_capital(*r))?;
             e.set("Wealth", *gdp)?;
-            e.set("WealthChange", 0)?;
+            e.set("WealthChange", *wealth_trend)?;
             e.set("Population", *pop)?;
             e.set("PopulationNumber", *pop)?;
-            e.set("PopulationChange", 0)?;
+            e.set("PopulationChange", *pop_trend)?;
             e.set("UpperOrder", *upper)?;
             e.set("LowerOrder", *lower)?;
             e.set("UpperTax", upper_tax)?;
