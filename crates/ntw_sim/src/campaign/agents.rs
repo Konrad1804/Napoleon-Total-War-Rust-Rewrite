@@ -1142,10 +1142,7 @@ pub fn army_sabotage_chance(model: &CampaignModel, agent: CharacterId, force: Fo
 /// ([`super::World::residence_of`], [`super::Region::garrison`]): an agent in a slot residence (a
 /// port) finds no army, and forts hold none in any shipped file.
 pub fn rogue_sabotage_army_target(model: &CampaignModel, agent: CharacterId, player: Option<FactionId>) -> Option<ForceId> {
-    let region = match model.force_of_kind(agent, false) {
-        Some(own) => model.world.regions.values().find(|r| r.garrison == Some(own)).map(|r| r.id),
-        None => model.world.residence_of(agent),
-    }?;
+    let region = model.character_residence(agent)?;
     let force = model.world.regions.get(&region)?.garrison?;
     let commander = model.world.forces.get(&force)?.commander?;
     let faction = model.world.characters.get(&commander)?.faction;
