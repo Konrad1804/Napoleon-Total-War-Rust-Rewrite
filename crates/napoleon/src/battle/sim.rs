@@ -246,6 +246,8 @@ impl BattleSim {
     /// Drops the selected units no longer on the field ([`LandUnit::on_field`]: destroyed, routed
     /// off or held back): run after every tick, so the orders, the HUD and the scripts'
     /// `selection(id, false)` only ever see units that can take orders.
+    /// PROVISIONAL: when the original drops a destroyed, routed-off or held-back unit from the
+    /// selection, and whether scripts hear `selection(id, false)` for it, is not traced.
     pub fn prune_selection(&mut self) {
         let battle = &self.battle;
         self.selection.retain(|&id| battle.unit_index(id).is_some_and(|i| battle.units[i].on_field()));

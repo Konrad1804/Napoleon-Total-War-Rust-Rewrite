@@ -3083,7 +3083,8 @@ the 64-second intro cutscene", and listed "verification needed: read the actual 
   (`hud::side_results`); the hover pick reads the map once per pick and re-picks only when the cursor or
   camera moves; the selection drops units no longer on the field after every tick
   (`BattleSim::prune_selection`), so the toggles, the drag limits and the scripts' `selection(id, false)`
-  see only live units; "on the field" is one rule, `LandUnit::on_field`, used by the selection, the
+  see only live units (PROVISIONAL: when the original drops a destroyed, routed-off or held-back
+  unit from the selection, and whether scripts hear `selection(id, false)`, is not traced); "on the field" is one rule, `LandUnit::on_field`, used by the selection, the
   picks, `order_attack` (which refuses a target off the field) and the melee chase; a melee attack and
   its charge end once the target is off the field (`Battle::end_lost_melee_attacks`, PROVISIONAL: when
   the original ends it is not traced). Tagged PROVISIONAL, not traced: "Change Melee" sent with

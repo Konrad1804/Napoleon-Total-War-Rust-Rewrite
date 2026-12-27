@@ -275,10 +275,6 @@ fn set_str(s: &mut String, v: &str) {
     }
 }
 
-/// The model, as the HUD scripts see it, written into `out` in place (each frame: its strings and
-/// lists keep their buffers, so a frame allocates nothing when no name or unit changed). Every
-/// field is set: the destructuring patterns name them all, so a new fact does not compile until it
-/// is filled here.
 /// The results per side, the player's first (`BattleHudFacts::results`; `PostBattleInfo` takes
 /// `teams[1]` as the human player). `set_flag` writes a faction's flag folder.
 fn side_results(results: &mut Vec<HudSideResult>, sim: &BattleSim, mut set_flag: impl FnMut(&mut String, &str)) {
@@ -298,6 +294,10 @@ fn side_results(results: &mut Vec<HudSideResult>, sim: &BattleSim, mut set_flag:
     }
 }
 
+/// The model, as the HUD scripts see it, written into `out` in place (each frame: its strings and
+/// lists keep their buffers, so a frame allocates nothing when no name or unit changed). Every
+/// field is set: the destructuring patterns name them all, so a new fact does not compile until it
+/// is filled here.
 fn refresh_facts(out: &mut BattleHudFacts, hud: &mut BattleHud, sim: &BattleSim, db: &ntw_data::GameDatabase) {
     let b = &sim.battle;
     let BattleHudFacts { phase, elapsed_s, total_s, speed, units, naval, player_won, results, battle_name, player_faction, player_flag, balance } = out;
