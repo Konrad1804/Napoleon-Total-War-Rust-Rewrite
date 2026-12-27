@@ -1190,12 +1190,10 @@ impl CampaignModel {
     /// The card's third value (`+0xC4`: 1 for a character with `CHARACTER` #34, 2 when he is also
     /// Napoléon Bonaparte, `0x00A0B980`) is not read by any battle morale and is not modelled.
     pub fn battle_general_card(&self, force: &MilitaryForce, unit: &super::world::CampaignUnit) -> BattleGeneralCard {
-        use super::world::CharacterKind;
         let Some((c, ch)) = unit.character.and_then(|c| self.world.characters.get(&c).map(|ch| (c, ch))) else {
             return BattleGeneralCard { role: BattleCommandRole::None, rank: 0 };
         };
-        // The exe's agent kinds 0 and 1 (`0x00F9DB50`'s key table: "General", "admiral").
-        let commander_kind = matches!(ch.kind, CharacterKind::General | CharacterKind::Admiral);
+        let commander_kind = ch.kind.is_commander();
         // The force leader handle (force +0x74) counts only when it resolves to a character.
         let led_by_other = force.commander.is_some_and(|l| l != c && self.world.characters.contains_key(&l));
         let role = match (led_by_other, commander_kind) {

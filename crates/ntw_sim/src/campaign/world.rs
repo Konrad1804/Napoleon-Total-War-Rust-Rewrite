@@ -2715,6 +2715,16 @@ impl CharacterKind {
         }
     }
 
+    /// A general or an admiral: the exe's agent kinds 0 and 1 (`0x00F9DB50`'s key table), the commanders.
+    pub fn is_commander(self) -> bool {
+        matches!(self, CharacterKind::General | CharacterKind::Admiral)
+    }
+
+    /// An admiral or a captain: the kinds that lead at sea.
+    pub fn is_naval(self) -> bool {
+        matches!(self, CharacterKind::Admiral | CharacterKind::Captain)
+    }
+
     /// Parses an ESF type string.
     pub fn from_esf_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|k| k.esf_name() == name)
@@ -2862,5 +2872,17 @@ mod tests {
         );
         assert_eq!(w.next_force_id(), ForceId(5));
         assert_eq!(w.next_unit_id(), UnitId(10));
+    }
+}
+
+#[cfg(test)]
+mod character_kind_tests {
+    use super::CharacterKind as K;
+
+    #[test]
+    fn commander_and_naval_kinds() {
+        let of = |f: fn(K) -> bool| K::ALL.into_iter().filter(|k| f(*k)).collect::<Vec<_>>();
+        assert_eq!(of(K::is_commander), [K::General, K::Admiral]);
+        assert_eq!(of(K::is_naval), [K::Admiral, K::Captain]);
     }
 }
