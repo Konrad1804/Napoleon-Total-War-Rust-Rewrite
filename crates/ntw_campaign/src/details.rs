@@ -297,9 +297,9 @@ pub(crate) fn flags_anchor(f: &EsfRecord) -> Option<usize> {
 }
 
 /// The index in `FACTION` of the out-of-game flag (faction +0x824, read at `0x0087B4CC`): the bool two
-/// before the flag anchor ([`flags_anchor`]). `None`, with one warning for the record (as the +0x924 /
-/// +0x925 pair warns, [`war_started_index`]), when there is no anchor or no bool there; `what` names the
-/// reader or writer in the warning.
+/// before the flag anchor ([`flags_anchor`]). `None`, with one warning for the record, when there is no
+/// anchor or no bool there; `what` names the reader or writer in the warning. The warning comes on load
+/// and on every save, once per faction; the +0x924 / +0x925 pair ([`war_started_index`]) warns only on load.
 pub(crate) fn out_of_game_index(f: &EsfRecord, what: &str) -> Option<usize> {
     let i = flags_anchor(f).map(|arr| arr - 2).filter(|&i| f.children[i].as_bool().is_some());
     if i.is_none() {
