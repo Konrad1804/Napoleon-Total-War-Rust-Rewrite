@@ -1,8 +1,10 @@
 //! Program configuration.
 //!
-//! The only setting so far is where the original Napoleon: Total War is installed. The game
-//! READS the original files from there (read-only) and never copies or changes them.
+//! Where the original Napoleon: Total War is installed (the game READS the original files from
+//! there, read-only, and never copies or changes them), our own user folder, and the settings the
+//! command line switches change.
 
+use std::ffi::OsString;
 use std::path::PathBuf;
 
 /// The default Steam install location.
@@ -31,12 +33,39 @@ pub fn original_user_dir() -> Option<PathBuf> {
 pub const USER_DIR_ENV: &str = "NAPOLEONRUST_USER_DIR";
 
 /// NapoleonRust's own user folder (our preferences copy lives in its `scripts\`):
-/// `$NAPOLEONRUST_USER_DIR` if set, otherwise `%APPDATA%\NapoleonRust`. It is never the original
-/// game's folder, so the original's settings stay untouched.
+/// `$NAPOLEONRUST_USER_DIR` if set, otherwise `%APPDATA%\NapoleonRust`; without `APPDATA`
+/// (Linux), `$XDG_DATA_HOME/NapoleonRust`, else `~/.local/share/NapoleonRust`. It is never the
+/// original game's folder, so the original's settings stay untouched.
 pub fn user_dir() -> Option<PathBuf> {
-    std::env::var_os(USER_DIR_ENV)
+    user_dir_from(|name| std::env::var_os(name))
+}
+
+/// [`user_dir`] with the environment behind `var`.
+fn user_dir_from(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    if let Some(dir) = var(USER_DIR_ENV) {
+        return Some(PathBuf::from(dir));
+    }
+    // The XDG rules: an empty or relative value counts as unset.
+    let absolute = |name: &str| var(name).map(PathBuf::from).filter(|p| p.has_root());
+    var("APPDATA")
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("NapoleonRust")))
+        .or_else(|| absolute("XDG_DATA_HOME"))
+        .or_else(|| absolute("HOME").map(|h| h.join(".local").join("share")))
+        .map(|base| base.join("NapoleonRust"))
+}
+
+/// `--reset-settings` ([`crate::diagnostics::reset_preferences`]), reporting what happened.
+pub fn reset_settings() {
+    use crate::diagnostics::{console, reset_preferences};
+    let Some(dir) = user_dir() else {
+        console("WARN napoleon: --reset-settings: no user folder found; nothing was reset");
+        return;
+    };
+    match reset_preferences(&dir, std::time::SystemTime::now()) {
+        Ok(Some(backup)) => console(&format!("Settings reset to the defaults; the old file is {}", backup.display())),
+        Ok(None) => console("Settings reset to the defaults (there was no earlier file of ours)"),
+        Err(e) => console(&format!("WARN napoleon: --reset-settings: settings in {} not reset: {e}", dir.display())),
+    }
 }
 
 /// Napoleon's campaign progress `nap_unlock` (1..=4). The original reads it from the registry value
@@ -95,13 +124,13 @@ pub fn mod_options_from_args(args: &[String]) -> (ntw_formats::pack::ModOptions,
 pub fn apply_mod_setting(args: &[String]) -> bool {
     let (options, warnings) = mod_options_from_args(args);
     for w in &warnings {
-        eprintln!("WARN napoleon: {w}");
+        crate::diagnostics::console(&format!("WARN napoleon: {w}"));
     }
     if args.iter().any(|a| a == "--list-mods") {
         let dir = game_data_dir();
         match ntw_formats::pack::Vfs::open_with_mods(&dir, &options) {
             Ok((vfs, report)) => print!("{}", report.render(&vfs)),
-            Err(e) => eprintln!("cannot open the install at {}: {e}", dir.display()),
+            Err(e) => crate::diagnostics::console(&format!("cannot open the install at {}: {e}", dir.display())),
         }
         return true;
     }
@@ -124,10 +153,10 @@ pub fn apply_language_setting(args: &[String]) {
     if let Some(l) = &lang
         && !l.eq_ignore_ascii_case(&effective)
     {
-        eprintln!(
+        crate::diagnostics::console(&format!(
             "language {l} is not installed (installed: {:?}); using {effective}",
             ntw_formats::pack::installed_languages(&dir)
-        );
+        ));
     }
 }
 
@@ -138,6 +167,19 @@ mod tests {
 
     fn args(a: &[&str]) -> Vec<String> {
         a.iter().map(|s| s.to_string()).collect()
+    }
+
+    /// Our folder: the override, then `APPDATA`, then the XDG places.
+    #[test]
+    fn user_dir_falls_back_to_the_xdg_folders() {
+        let dir = |vars: &[(&str, &str)]| user_dir_from(|n| vars.iter().find(|v| v.0 == n).map(|v| OsString::from(v.1)));
+        let all = [(USER_DIR_ENV, "/o"), ("APPDATA", "/a"), ("XDG_DATA_HOME", "/x"), ("HOME", "/h")];
+        assert_eq!(dir(&all), Some(PathBuf::from("/o")));
+        assert_eq!(dir(&all[1..]), Some(PathBuf::from("/a/NapoleonRust")));
+        assert_eq!(dir(&all[2..]), Some(PathBuf::from("/x/NapoleonRust")));
+        assert_eq!(dir(&all[3..]), Some(PathBuf::from("/h/.local/share/NapoleonRust")));
+        assert_eq!(dir(&[("XDG_DATA_HOME", "rel"), ("HOME", "/h")]), Some(PathBuf::from("/h/.local/share/NapoleonRust")));
+        assert_eq!(dir(&[("HOME", "")]), None);
     }
 
     /// `--mods` / `--user-script` without a value warn and fall back to the defaults.

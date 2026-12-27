@@ -131,7 +131,7 @@ impl TerrainPlugin {
         if map == "list" {
             match Vfs::open_install(crate::config::game_data_dir()) {
                 Ok(vfs) => battle_terrain::list_presets(&vfs).iter().for_each(|n| println!("{n}")),
-                Err(e) => eprintln!("cannot open the install: {e}"),
+                Err(e) => crate::diagnostics::console(&format!("cannot open the install: {e}")),
             }
             std::process::exit(0);
         }

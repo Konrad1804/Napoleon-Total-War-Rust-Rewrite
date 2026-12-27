@@ -141,7 +141,7 @@ impl ModelSource {
 /// A table through the merged table reader; a missing or unreadable one is logged (the viewer
 /// then guesses textures).
 fn read_table(vfs: &Vfs, table: &RawTable) -> Option<Vec<Vec<DbValue>>> {
-    table.read(vfs).map_err(|e| eprintln!("WARN model viewer: {e}")).ok()
+    table.read(vfs).map_err(|e| crate::diagnostics::console(&format!("WARN model viewer: {e}"))).ok()
 }
 
 /// Render flags the game derives from the model's **file name** (CONFIRMED, exe 0x011D9D80).

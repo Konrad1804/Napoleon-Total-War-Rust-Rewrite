@@ -8,6 +8,8 @@
 //!
 //! Modules:
 //! - `config`:   where the original game is installed.
+//! - `diagnostics`: the log file per run, crash reports, and `--reset-settings` (our preferences
+//!   back to the defaults, the old file kept as a backup).
 //! - `data`:     loads the game database (unit stats, morale and fatigue tables).
 //! - `frontend`: the main menu, built from the original UI layout files (the default mode).
 //! - `battle`:   the Phase 5 vertical-slice battle, a test harness: `--battle`.
@@ -28,6 +30,7 @@ mod campaign;
 mod campaign_ai;
 mod config;
 mod data;
+mod diagnostics;
 mod frontend;
 mod model_viewer;
 mod screenshot;
@@ -60,6 +63,13 @@ pub enum GameMode {
 fn main() {
     // `cargo run -p napoleon -- --view-model american_church` opens the model viewer instead.
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // The log file and crash reports, in our own user folder; before anything that can fail.
+    diagnostics::start(config::user_dir());
+    // `--reset-settings`: our preferences back to the defaults (a backup is kept), then start as
+    // usual; before anything reads them.
+    if args.iter().any(|a| a == "--reset-settings") {
+        config::reset_settings();
+    }
     // Text language: `--language fr`, else our own setting, else the install's language.txt.
     config::apply_language_setting(&args);
     // Mods: `--no-mods`, `--mods <dir>`, `--user-script <file>`; `--list-mods` prints them and exits.
@@ -77,7 +87,7 @@ fn main() {
     let battle_start = args.iter().position(|a| a == "--battle-key").and_then(|i| args.get(i + 1)).and_then(|k| {
         let found = battle::BattleStart::from_battles_table(k);
         if found.is_none() {
-            eprintln!("--battle-key {k}: not in the battles table");
+            diagnostics::console(&format!("--battle-key {k}: not in the battles table"));
         }
         found
     });
@@ -99,7 +109,7 @@ fn main() {
     let mut app = App::new();
     app
         // `DefaultPlugins` gives us a window, rendering, input, time and more.
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
+        .add_plugins(DefaultPlugins.set(diagnostics::log_plugin()).set(WindowPlugin {
             // Harness runs (--screenshot) use a fixed-size window so every capture has the same layout.
             primary_window: Some(Window {
                 title: "NapoleonRust".into(),
