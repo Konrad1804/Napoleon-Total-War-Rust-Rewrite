@@ -387,6 +387,45 @@ fn a_blockaded_port_holds_its_ships_and_a_siege_its_land_units() {
     assert_eq!(left(false, true), (vec!["test_unit".to_owned()], true), "the besieged settlement holds its unit");
 }
 
+/// A region whose queue finishes a ship and then a land unit in the same turn spawns both: the ship in a navy at
+/// the port, the land unit in the army near the settlement that `land_recruit_place` named before the turn.
+#[test]
+fn a_naval_item_then_a_land_item_both_spawn_each_in_its_own_place() {
+    let mut m = test_model();
+    let mut rules = (*m.rules).clone();
+    rules.units.insert("test_ship".into(), UnitRules { is_naval: true, ..rules.units["test_unit"].clone() });
+    rules.allow_unit_for_all("test_ship");
+    rules.buildings.get_mut("test_building_level").unwrap().units_allowed.push("test_ship".into());
+    m.rules = Arc::new(rules);
+    // A garrison with no commander takes no recruit, and A's army 1000 stands within 5.0 of the settlement, so
+    // the land recruit's place is neither a new garrison nor the port.
+    let garrison = ForceId(1002);
+    m.world.forces.insert(garrison, MilitaryForce { id: garrison, faction: A, commander: None, units: vec![unit(4)], is_navy: false });
+    m.world.characters.get_mut(&CharacterId(100)).unwrap().position = pos(12, 0);
+    let r = m.world.regions.get_mut(&RegionId(10)).unwrap();
+    r.garrison = Some(garrison);
+    (r.slots[1].port, r.slots[1].position) = (true, Some(pos(5, 5)));
+    for (id, unit_key) in [(9001, "test_ship"), (9002, "test_unit")] {
+        let item = RecruitmentItem { id: RecruitmentItemId(id), unit_key: unit_key.into(), turns_remaining: 0, cost: 0, target: None, target_lost: false };
+        r.recruitment_queue.push(item);
+    }
+    m.turn.humans = vec![A];
+    let army = ForceId(1000);
+    assert_eq!(m.land_recruit_place(RegionId(10)), Some(crate::campaign::commands::LandRecruitPlace::Join(army)));
+    let army_units = m.world.forces[&army].units.len();
+    m.start_campaign();
+    let region = &m.world.regions[&RegionId(10)];
+    assert!(region.recruitment_queue.is_empty(), "both items leave the queue");
+    let fleet = region.fleet.expect("the ship raises a navy");
+    let navy = &m.world.forces[&fleet];
+    assert!(navy.is_navy);
+    assert_eq!(navy.units.iter().map(|u| u.unit_key.as_str()).collect::<Vec<_>>(), ["test_ship"]);
+    assert_eq!(m.force_position(fleet), Some(pos(5, 5)));
+    let joined = &m.world.forces[&army].units;
+    assert_eq!(joined.len(), army_units + 1);
+    assert_eq!(joined.last().unwrap().unit_key, "test_unit");
+}
+
 /// The besieging general's next order ends his siege (`0x008FF470` → `0x00A0B8C0`), except the settlement
 /// order onto the besieged settlement itself (`0x0095D140` runs the helper with its flag clear).
 #[test]
