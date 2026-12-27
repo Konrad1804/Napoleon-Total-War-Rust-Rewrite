@@ -4,24 +4,25 @@
 //! The battle is then settled in one of two ways:
 //! - **Autoresolve** ([`CampaignModel::autoresolve`], command `Autoresolve`): ports the original's
 //!   stat-based resolver ([`super::autoresolve`]) with the campaign RNG; it sets every unit's men,
-//!   then [`CampaignModel::apply_battle_result`] settles the rest with zero extra casualties (the naval
-//!   autoresolve shares its settling step).
-//! - **Real-time battle (hook, not wired yet):** the display reads the pending battle, launches
-//!   `GameMode::Battle` with the two sides' units, and afterwards calls
-//!   [`CampaignModel::apply_battle_result`] with the casualties. Autoresolve uses the same function,
-//!   so both paths change the campaign in the same way.
+//!   then `settle_land_battle` settles the rest with zero extra casualties (the naval autoresolve has the
+//!   same last step, `settle_battle`).
+//! - **Real-time battle (the display does not call it yet):** the display reads the pending battle, fights
+//!   it, and passes each unit's survivors to [`CampaignModel::apply_fought_battle`], which shares the land
+//!   autoresolve's settling step, so both paths change the campaign in the same way.
+//!   [`CampaignModel::apply_battle_result`] takes one casualty fraction per side instead.
 //!
-//! PROVISIONAL rules (the original's are UNKNOWN): a real-time battle's casualties spread over
-//! every unit of a side in proportion to its men; a unit below `unit_minimum_strength` of its maximum is
-//! removed; the loser of a field battle stays where it is (CONFIRMED: no aftermath step of 0x008F7880 moves it); a settlement
+//! PROVISIONAL rules (the original's are UNKNOWN): [`CampaignModel::apply_battle_result`]'s casualties
+//! spread over every unit of a side in proportion to its men; a unit below `unit_minimum_strength` of its
+//! maximum is removed; the loser of a field battle stays where it is (CONFIRMED: no aftermath step of 0x008F7880 moves it); a settlement
 //! whose defenders lose is occupied (its garrison army destroyed and its queues cleared: CONFIRMED, see `occupy`).
 
 use super::events::{CampaignEvent, CampaignMessage};
-use super::ids::{CharacterId, FactionId, ForceId, RegionId};
+use super::ids::{CharacterId, FactionId, ForceId, RegionId, UnitId};
 use super::population::ClassWarEvent;
 use super::world::{CampaignModel, MilitaryForce};
 use super::CommandError;
-use super::autoresolve::{resolve, ArUnit, ArVars};
+use super::autoresolve::{resolve, side_potential, ArUnit, ArVars};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A battle waiting to be fought.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,6 +80,19 @@ pub enum BattleType {
     NavalBreakout = 13,
 }
 
+/// What a fought land battle left, for [`CampaignModel::apply_fought_battle`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoughtBattle {
+    /// True if the attacker won.
+    pub attacker_won: bool,
+    /// The men left in each unit, of either side. A unit not listed keeps its men; a count above the
+    /// unit's men before the battle leaves it those.
+    pub survivors: Vec<(UnitId, u32)>,
+}
+
+/// A side of a land battle: its resolver units, each with its force and its index there.
+type ArSide = [(ForceId, usize, ArUnit)];
+
 /// How a battle ended (from autoresolve or from a real-time battle).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BattleResult {
@@ -90,7 +104,7 @@ pub struct BattleResult {
     pub defender_casualties: f32,
     /// The result codes of the attacker's and the defenders' sides ([`battle_side_results`]), read by the
     /// class war step ([`CampaignModel::battle_class_war`]). The autoresolves fill them; `None` skips the step.
-    /// UNKNOWN: where a real-time battle's codes come from (its hook is not wired yet).
+    /// A fought battle's are graded the same way ([`CampaignModel::apply_fought_battle`], PROVISIONAL).
     pub codes: Option<(BattleResultCode, BattleResultCode)>,
 }
 
@@ -233,42 +247,107 @@ impl CampaignModel {
         }
         let a = self.autoresolve_units(&[battle.attacker]);
         let b = self.autoresolve_units(&battle.defenders);
-        let men = |s: &[(ForceId, usize, ArUnit)]| s.iter().map(|x| x.2.men).sum::<u32>();
-        // A side record has land units when one of its forces is an army (`0x005573F0`).
-        let land = |s: &[(ForceId, usize, ArUnit)]| s.iter().any(|x| self.world.forces.get(&x.0).is_some_and(|f| !f.is_navy));
-        let land = (land(&a), land(&b));
+        let men = |s: &ArSide| s.iter().map(|x| x.2.men).sum::<u32>();
         // A side without men is not resolved: nobody loses anyone, so both grades come out of zero losses
         // (grade 2). PROVISIONAL: the exe has no such test; `0x008AE5A0` → `0x007ADDD0` always runs the resolver
         // and grades both records (`0x0054AE90`), and what the resolver gives a side without men is not traced.
-        let (attacker_won, potentials, losses) = if men(&b) == 0 {
-            (true, (0.0, 0.0), (0, 0))
+        let (attacker_won, potentials, losses_a, losses_b) = if men(&b) == 0 {
+            (true, (0.0, 0.0), Vec::new(), Vec::new())
         } else if men(&a) == 0 {
-            (false, (0.0, 0.0), (0, 0))
+            (false, (0.0, 0.0), Vec::new(), Vec::new())
         } else {
             let ua: Vec<ArUnit> = a.iter().map(|x| x.2).collect();
             let ub: Vec<ArUnit> = b.iter().map(|x| x.2).collect();
-            // The battle's difficulty: the campaign difficulty of a human taking part (INFERRED).
-            let human = a.iter().chain(&b).find(|x| x.2.human).and_then(|x| self.world.forces.get(&x.0)).map(|f| f.faction);
-            let mut vars = ArVars::from_rules(&self.rules);
-            vars.difficulty = human.and_then(|f| self.world.faction_details.get(&f)).map_or(0, |d| d.difficulty);
+            let vars = self.land_battle_vars(&a, &b);
             let o = resolve(&ua, &ub, &vars, &mut self.rng);
-            for ((fid, i, _), lost) in a.iter().zip(&o.losses_a).chain(b.iter().zip(&o.losses_b)) {
-                if let Some(u) = self.world.forces.get_mut(fid).and_then(|f| f.units.get_mut(*i)) {
-                    u.men = u.men.saturating_sub(*lost);
-                }
-            }
-            // The resolver's loss sums (`+0x4` / `+0x8`, `0x0074FF40` adds each unit's men lost); land battles capture nothing.
-            let losses = (o.losses_a.iter().sum::<u32>(), o.losses_b.iter().sum::<u32>());
-            let r = (o.a_won, o.potentials, losses);
+            let r = (o.a_won, o.potentials, o.losses_a.clone(), o.losses_b.clone());
             self.last_autoresolve = Some(o);
             r
         };
+        Ok(self.settle_land_battle((&a, &b), (&losses_a, &losses_b), attacker_won, potentials))
+    }
+
+    /// The resolver's variables for a land battle between `a` and `b`. The battle's difficulty is the
+    /// campaign difficulty of a human taking part (INFERRED).
+    fn land_battle_vars(&self, a: &ArSide, b: &ArSide) -> ArVars {
+        let human = a.iter().chain(b).find(|x| x.2.human).and_then(|x| self.world.forces.get(&x.0)).map(|f| f.faction);
+        let mut vars = ArVars::from_rules(&self.rules);
+        vars.difficulty = human.and_then(|f| self.world.faction_details.get(&f)).map_or(0, |d| d.difficulty);
+        vars
+    }
+
+    /// The end of a land battle, autoresolved or fought: takes each unit's lost men (`losses`, in the order
+    /// of the sides' units; empty when nobody lost any), grades both sides and settles the pending battle.
+    /// The caller ends the update.
+    fn settle_land_battle(
+        &mut self,
+        (a, b): (&ArSide, &ArSide),
+        (losses_a, losses_b): (&[u32], &[u32]),
+        attacker_won: bool,
+        potentials: (f32, f32),
+    ) -> Vec<CampaignEvent> {
+        // A side record has land units when one of its forces is an army (`0x005573F0`).
+        let land = |s: &ArSide| s.iter().any(|x| self.world.forces.get(&x.0).is_some_and(|f| !f.is_navy));
+        let land = (land(a), land(b));
+        for ((fid, i, _), lost) in a.iter().zip(losses_a).chain(b.iter().zip(losses_b)) {
+            if let Some(u) = self.world.forces.get_mut(fid).and_then(|f| f.units.get_mut(*i)) {
+                u.men = u.men.saturating_sub(*lost);
+            }
+        }
+        // The resolver's loss sums (`+0x4` / `+0x8`, `0x0074FF40` adds each unit's men lost); land battles capture nothing.
+        let losses = (losses_a.iter().sum::<u32>(), losses_b.iter().sum::<u32>());
         let codes = Some(battle_side_results(attacker_won, potentials, losses, land));
-        Ok(self.settle_pending_battle(BattleResult { attacker_won, attacker_casualties: 0.0, defender_casualties: 0.0, codes }))
+        self.settle_pending_battle(BattleResult { attacker_won, attacker_casualties: 0.0, defender_casualties: 0.0, codes })
+    }
+
+    /// Settles the pending land battle with the result of a fought one: sets each listed unit's men
+    /// ([`FoughtBattle::survivors`]), then does what [`Self::apply`] does for an autoresolve, the end of
+    /// the update and the new characters included. The campaign RNG is not drawn for the battle's losses.
+    /// A listed unit that is not in the battle, or listed twice (the last count holds), is logged.
+    ///
+    /// PROVISIONAL: the result codes are graded from the men lost and the autoresolver's side potentials of
+    /// the units before the battle; where the exe takes a fought battle's codes from is UNKNOWN.
+    ///
+    /// Errors, changing nothing: [`CommandError::NoPendingBattle`], and [`CommandError::Unsupported`] for
+    /// a naval battle.
+    pub fn apply_fought_battle(&mut self, result: FoughtBattle) -> Result<Vec<CampaignEvent>, CommandError> {
+        let battle = self.pending_battle.as_ref().ok_or(CommandError::NoPendingBattle)?;
+        if self.world.forces.get(&battle.attacker).is_some_and(|f| f.is_navy) {
+            return Err(CommandError::Unsupported("a fought naval battle cannot be applied"));
+        }
+        let a = self.autoresolve_units(&[battle.attacker]);
+        let b = self.autoresolve_units(&battle.defenders);
+        let mut survivors = BTreeMap::new();
+        for (unit, men) in result.survivors {
+            if survivors.insert(unit, men).is_some() {
+                log::warn!("fought battle: {unit:?} is listed twice; the last count holds");
+            }
+        }
+        let mut losses = |side: &ArSide| -> Vec<u32> {
+            side.iter()
+                .map(|(fid, i, u)| {
+                    let id = self.world.forces.get(fid).and_then(|f| f.units.get(*i)).map(|u| u.id);
+                    id.and_then(|id| survivors.remove(&id)).map_or(0, |left| u.men.saturating_sub(left))
+                })
+                .collect()
+        };
+        let (losses_a, losses_b) = (losses(&a), losses(&b));
+        for unit in survivors.keys() {
+            log::warn!("fought battle: {unit:?} is not in the pending battle; ignored");
+        }
+        let vars = self.land_battle_vars(&a, &b);
+        let potential = |s: &ArSide| side_potential(&s.iter().map(|x| x.2).collect::<Vec<_>>(), &vars);
+        let potentials = (potential(&a), potential(&b));
+        let known: BTreeSet<CharacterId> = self.world.characters.keys().copied().collect();
+        let mut events = self.settle_land_battle((&a, &b), (&losses_a, &losses_b), result.attacker_won, potentials);
+        self.end_update(&mut events);
+        events.extend(self.created_since(&known));
+        Ok(events)
     }
 
     /// Applies a battle's outcome to the pending battle and clears it, then ends the update
-    /// ([`Self::end_update`]: the victory check). The hook for a real-time battle's result. Returns no
+    /// ([`Self::end_update`]: the victory check). One casualty
+    /// fraction per side; a fought battle's per-unit result goes to [`Self::apply_fought_battle`]. Returns no
     /// events if no battle is pending.
     pub fn apply_battle_result(&mut self, result: BattleResult) -> Vec<CampaignEvent> {
         let mut events = self.settle_pending_battle(result);
@@ -370,8 +449,10 @@ impl CampaignModel {
         }
         // Defenders of a settlement that lose are destroyed (CONFIRMED for the garrison army: the capture
         // 0x00B58560 deletes the settlement's garrison army before the region changes hands).
+        // PROVISIONAL: an attacker with no army left takes nothing; the exe's case is not traced.
         if result.attacker_won
             && let Some(region) = battle.settlement
+            && self.world.forces.contains_key(&battle.attacker)
         {
             for &d in &battle.defenders {
                 self.destroy_force(d, &mut events);

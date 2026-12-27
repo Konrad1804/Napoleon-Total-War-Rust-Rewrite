@@ -294,7 +294,7 @@ on entering deployment, `music_land_battle` at Start Battle, `music_land_battle_
   red pulse, burning) and text shaders are not drawn (§3).
 - Flags: `FlagPath` = `data/` + the factions flag folder; the republic factions (ita_/egy_french_republic) show the
   checkered placeholder (their folder rule UNKNOWN).
-- Return to the campaign via `CampaignModel::pending_battle` / `apply_battle_result`.
+- Return to the campaign via `CampaignModel::pending_battle` / `apply_fought_battle` (through `ScriptHost::apply_fought_battle`).
 
 ## Open questions for Ghidra (battle UI registrar 0x59EB40 and the battle mode)
 - When the engine calls root.lua's ShowDeploymentPopup / SetDeploymentPopupAsDeploymentStart / ClearDeploymentPanels /

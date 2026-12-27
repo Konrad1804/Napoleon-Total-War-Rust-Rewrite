@@ -246,12 +246,29 @@ impl ScriptHost {
         }
         let resumes = matches!(cmd, ntw_sim::campaign::CampaignCommand::RespondToAllyWarCall { .. });
         let events = self.state.borrow_mut().model.apply(cmd)?;
-        let mut out = self.fire_all(events);
-        out.extend(self.fire_script_events());
+        let mut out = self.fire_command_events(events);
         if resumes {
             out.extend(self.run_steps());
         }
         Ok(out)
+    }
+
+    /// Settles the pending battle with a fought one's result
+    /// ([`CampaignModel::apply_fought_battle`]) and fires the script events it caused, as
+    /// [`apply`](Self::apply) does for an autoresolve.
+    pub fn apply_fought_battle(
+        &mut self,
+        result: ntw_sim::campaign::FoughtBattle,
+    ) -> Result<Vec<(CampaignEvent, FireReport)>, ntw_sim::campaign::CommandError> {
+        let events = self.state.borrow_mut().model.apply_fought_battle(result)?;
+        Ok(self.fire_command_events(events))
+    }
+
+    /// Fires a command's events, then those its handlers' own commands queued.
+    fn fire_command_events(&mut self, events: Vec<CampaignEvent>) -> Vec<(CampaignEvent, FireReport)> {
+        let mut out = self.fire_all(events);
+        out.extend(self.fire_script_events());
+        out
     }
 
     /// Fires the model events that script commands queued while the last Lua ran
