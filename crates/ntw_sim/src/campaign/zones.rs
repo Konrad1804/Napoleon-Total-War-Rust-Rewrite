@@ -555,8 +555,9 @@ impl CampaignModel {
     }
 
     /// Puts the campaign map's movement grid into a loaded model and floods every stored zone (the
-    /// load pass, module docs).
+    /// load pass, module docs). Also builds the region index ([`super::economy::RegionIndex`]).
     pub fn attach_terrain(&mut self, terrain: Terrain) {
+        self.region_index = super::economy::RegionIndex::build(&terrain, &self.world.regions);
         self.terrain = Some(terrain);
         self.build_stored_zones();
     }

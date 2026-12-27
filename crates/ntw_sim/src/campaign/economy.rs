@@ -25,6 +25,9 @@
 //! ([`update_region_town_wealth`]: at the load, at the round start, at the round end with the growth added to
 //! the town wealth, and at the events listed there); public order follows the exe's slots ([`public_order_factors`]).
 
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
+
 use super::events::CampaignEvent;
 use super::ids::{CharacterId, FactionId, ForceId, RegionId};
 use super::effects::{BonusKind, Effects};
@@ -1776,11 +1779,40 @@ fn in_region_with(model: &CampaignModel, reg: &Region, c: &super::Character, gri
     c.garrisoned_in.is_none() && (c.position.0.to_f32() - sx).powi(2) + (c.position.1.to_f32() - sy).powi(2) <= REGION_AREA_RADIUS * REGION_AREA_RADIUS
 }
 
+/// Region key to the first region (in id order) with it, for [`region_of`]. Derived, so not saved.
+///
+/// Built by [`CampaignModel::attach_terrain`], once per map put into a model, from the regions the
+/// model then holds: regions are not added, removed or re-keyed after that. With another map in
+/// [`CampaignModel::terrain`] (or none) it is not read, and [`region_of`] scans.
+#[derive(Debug, Clone, Default)]
+pub struct RegionIndex(Option<(super::Terrain, Arc<HashMap<String, RegionId>>)>);
+
+impl RegionIndex {
+    pub(super) fn build(terrain: &super::Terrain, regions: &BTreeMap<RegionId, Region>) -> Self {
+        let mut by_key = HashMap::with_capacity(regions.len());
+        for r in regions.values() {
+            by_key.entry(r.key.clone()).or_insert(r.id);
+        }
+        Self(Some((terrain.clone(), Arc::new(by_key))))
+    }
+
+    /// The index, if it was built for the model's current map.
+    fn current<'a>(&'a self, terrain: Option<&super::Terrain>) -> Option<&'a HashMap<String, RegionId>> {
+        self.0.as_ref().filter(|(t, _)| Some(t) == terrain).map(|(_, by_key)| &**by_key)
+    }
+}
+
 /// The first region (in id order) the character stands in ([`in_region`]), with the path grid's
 /// region under him looked up once rather than once per region.
 pub fn region_of<'a>(model: &'a CampaignModel, c: &super::Character) -> Option<&'a Region> {
     let key = grid_region_key(model, c);
-    model.world.regions.values().find(|r| in_region_with(model, r, c, key))
+    let Some(by_key) = model.region_index.current(model.terrain.as_ref()) else {
+        return model.world.regions.values().find(|r| in_region_with(model, r, c, key));
+    };
+    // With the map a character is in at most two regions, his garrison's and the grid's: the lower id.
+    let garrison = c.garrisoned_in.filter(|id| model.world.regions.contains_key(id));
+    let under = key.and_then(|k| by_key.get(k).copied());
+    garrison.into_iter().chain(under).min().and_then(|id| model.world.regions.get(&id))
 }
 
 /// The gentlemen factor of public order (`0x008C55D0`, CONFIRMED): each gentleman resident in the
