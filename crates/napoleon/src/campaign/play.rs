@@ -131,7 +131,7 @@ impl ntw_script::ui::CampaignSaves for CampaignSaver {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
         }
-        std::fs::write(path, bytes).map_err(|e| e.to_string())?;
+        crate::atomic_write::write(path, &bytes).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
         info!("Campaign: saved {} to {} (state hash {hash:016x})", self.campaign, path.display());
         Ok(())
     }

@@ -21,6 +21,7 @@
 //!
 //! Game modes mirror the original's mode handlers (`0x00485B90`, DESIGN §3.4) as a Bevy state.
 
+mod atomic_write;
 mod audio;
 mod battle;
 mod battle_ai;
