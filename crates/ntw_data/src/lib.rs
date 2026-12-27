@@ -37,7 +37,7 @@ pub mod events;
 pub mod schemas;
 pub mod weather;
 
-pub use database::{DataSource, GameDatabase, LandUnitView, UnitPictures, load_game_limits, load_kv_table, load_merged_rows, load_table};
+pub use database::{DataSource, GameDatabase, LandUnitView, UnitPictures, load_game_limits, load_kv_table, load_merged_rows, load_rule_seams, load_table};
 pub use error::DataError;
 pub use record::{DbRecord, Table};
 pub use schemas::*;

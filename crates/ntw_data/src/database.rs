@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use ntw_formats::db::{DbTable, FieldType, Schema};
 use ntw_formats::db_folder;
 use ntw_formats::pack::{FolderFile, PackError, Vfs};
 use ntw_formats::projectile_fx::{ExplosionRow, ExplosionTable, ImpactRow, ImpactTable, TrailRow, TrailTable};
@@ -116,6 +117,9 @@ pub struct GameDatabase {
     gun_shots: GunShots,
     /// The merged `uniforms` table as the unit picture rule reads it ([`Self::unit_icon`]).
     pub unit_pictures: UnitPictures,
+    /// The `_rule_seams` rows ([`load_rule_seams`]): `(seam key, implementation key)`, in the
+    /// table's read order. Empty in vanilla.
+    pub rule_seams: Vec<(String, String)>,
     /// Problems met while loading (e.g. a mod table that did not decode and was skipped).
     pub load_warnings: Vec<String>,
 }
@@ -488,6 +492,28 @@ pub fn load_game_limits(vfs: &Vfs, warnings: &mut Vec<String>) -> Result<ntw_sim
     Ok(crate::kv::game_limits(&table, warnings))
 }
 
+/// The rows of `_rule_seams` (our own table, which the exe never reads): each row is two strings,
+/// the seam key and the implementation key (DESIGN.md §3.3.1). Unlike the keyed tables, every row of
+/// every file is kept, in the table's read order ([`Vfs::table_files`]), because several mods'
+/// implementations of one seam chain. A file at the same path still overrides as usual. No file
+/// gives no rows.
+pub fn load_rule_seams(vfs: &Vfs, warnings: &mut Vec<String>) -> Result<Vec<(String, String)>, DataError> {
+    const NAME: &str = "_rule_seams";
+    let schema = Schema::new().field(FieldType::Str).field(FieldType::Str);
+    let (_, files) = db_folder::read_files(vfs, NAME, warnings, |b| {
+        let raw = DbTable::read(b, &schema).map_err(|error| DataError::Db { table: NAME, error })?;
+        raw.rows
+            .iter()
+            .enumerate()
+            .map(|(row, cells)| {
+                let text = |i: usize, field| cells[i].as_str().map(str::to_owned).ok_or(DataError::BadColumn { table: NAME, row, field });
+                Ok((text(0, "seam")?, text(1, "implementation")?))
+            })
+            .collect::<Result<Vec<_>, DataError>>()
+    })?;
+    Ok(files.into_iter().flatten().collect())
+}
+
 /// The rows of a table that has no typed record here (the campaign AI's raw tables), through the
 /// same merged view as [`load_table`]: every file in `db\<table>_tables\` decoded by `decode`, in the
 /// original's order, merged by `key` with its row rule. `key` must be the key the exe's loader for
@@ -565,6 +591,7 @@ impl GameDatabase {
         let kv_rules = KvRules { table: load_kv(vfs, "_kv_rules")? };
         kv_rules.check_complete()?;
         let limits = crate::kv::game_limits(&kv_rules.table, &mut vfs.warnings.borrow_mut());
+        let rule_seams = load_rule_seams(vfs.vfs, &mut vfs.warnings.borrow_mut())?;
         let kv_morale_raw = load_kv(vfs, "_kv_morale")?;
         let kv_fatigue_raw = load_kv(vfs, "_kv_fatigue")?;
         let projectiles: Table<Projectile> = load(vfs)?;
@@ -651,6 +678,7 @@ impl GameDatabase {
             technologies: load(vfs)?,
             campaign,
             limits,
+            rule_seams,
             kv_rules_sim: SimKvRules::try_from(&kv_rules)?,
             kv_rules,
             kv_morale: KvMorale::try_from(&kv_morale_raw)?,
@@ -1158,6 +1186,7 @@ impl GameDatabase {
             kv_fatigue_raw,
             gun_shots,
             unit_pictures: UnitPictures::default(),
+            rule_seams: Vec::new(),
             load_warnings: Vec::new(),
         }
     }

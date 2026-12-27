@@ -1240,3 +1240,27 @@ fn the_triggered_historical_events_are_saved_and_load_back() {
         assert_eq!(again.to_bytes().unwrap(), written.to_bytes().unwrap());
     }
 }
+
+/// `_rule_seams` rows are applied in order; an unknown seam or implementation keeps the rule before
+/// it; no rows (vanilla) leaves every seam the original's.
+#[test]
+fn rule_seam_rows_from_the_database_select_the_seams() {
+    use ntw_sim::campaign::seams::{PopulationGrow, POPULATION_GROW};
+    let mut registry = CampaignRuleRegistry::default();
+    for key in ["first", "second"] {
+        assert!(registry.population_grow.register(key, std::sync::Arc::new(|prev: std::sync::Arc<PopulationGrow>| prev)));
+    }
+    let mut db = GameDatabase::test_fixture();
+    assert_eq!(select_seams(&registry, &db), CampaignSeams::default());
+    db.rule_seams = [
+        (POPULATION_GROW, "second"),
+        (POPULATION_GROW, "missing"),
+        ("no.such_seam", "first"),
+        (POPULATION_GROW, "first"),
+    ]
+    .map(|(s, i)| (s.to_owned(), i.to_owned()))
+    .to_vec();
+    let seams = select_seams(&registry, &db);
+    assert_eq!(seams.population_grow.chain(), ["original", "second", "first"]);
+    assert!(seams.population_class_round.is_original());
+}

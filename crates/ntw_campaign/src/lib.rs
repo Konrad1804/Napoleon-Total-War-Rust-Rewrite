@@ -88,6 +88,7 @@ use std::path::Path;
 use ntw_data::GameDatabase;
 use ntw_formats::esf::{EsfFile, EsfNode, EsfRecord};
 use ntw_sim::calendar::{Calendar, Date};
+use ntw_sim::campaign::seams::{CampaignRuleRegistry, CampaignSeams};
 use ntw_sim::campaign::{CampaignModel, FactionId, TurnState};
 use ntw_sim::rng::CaRng;
 
@@ -607,7 +608,19 @@ fn read_cai_rng(model_rec: &EsfRecord) -> Option<CaRng> {
 pub fn attach_rules(model: &mut CampaignModel, db: &GameDatabase, campaign_key: &str) {
     let mut rules = rules_from_db(db, campaign_key);
     rules::fill_ship_guns(&mut rules, db, &model.world);
+    rules.seams = select_seams(&CampaignRuleRegistry::default(), db);
     model.rules = std::sync::Arc::new(rules);
+}
+
+/// The rule seams the data selects (`_rule_seams`, DESIGN.md §3.3.1) from `registry`'s
+/// implementations; an unknown seam or implementation is logged and the rule before it kept.
+fn select_seams(registry: &CampaignRuleRegistry, db: &GameDatabase) -> CampaignSeams {
+    let mut warnings = Vec::new();
+    let seams = registry.seams(&db.rule_seams, &mut warnings);
+    for w in warnings {
+        log::warn!("{w}");
+    }
+    seams
 }
 
 /// The one load rule for a restricted-unit list (an original save's `UNIT_RESTRICTIONS` and an own save's,
