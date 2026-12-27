@@ -27,6 +27,7 @@ mod expense_tracker_tests;
 mod fog_turn_end_tests;
 mod handover_tests;
 mod forces_tests;
+mod fought_battle_tests;
 mod foreign_garrison_tests;
 mod hiring_tests;
 mod battle_result_tests;

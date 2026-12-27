@@ -86,7 +86,10 @@ pub mod portraits;
 pub mod visibility;
 pub mod world;
 
-pub use battles::{battle_grade, battle_side_results, BattleCommandRole, BattleGeneralCard, BattleResult, BattleResultCode, BattleType, PendingBattle};
+pub use battles::{
+    battle_grade, battle_side_results, BattleCommandRole, BattleGeneralCard, BattleResult, BattleResultCode, BattleType, FoughtBattle,
+    PendingBattle,
+};
 pub use capture::{CaptureChoice, CaptureOutcome, CapturePreview};
 pub use commander_recruitment::{CommanderOption, CommanderRecruitment};
 pub use commands::{CampaignCommand, CommandError, CommandQueue, ConstructionOption, PlannedMove};

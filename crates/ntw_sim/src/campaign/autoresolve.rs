@@ -373,6 +373,11 @@ pub fn combine_stats(list: &[Stats]) -> Stats {
 // ---------------------------------------------------------------------------------------------
 // Setup.
 
+/// A side's potential, the resolver's sum `SA` / `SB` (`0x0078D9E0`).
+pub(super) fn side_potential(units: &[ArUnit], v: &ArVars) -> f32 {
+    units.iter().map(|u| potential(u, v)).sum()
+}
+
 /// The unit's potential (`0x00790030`, land, CONFIRMED): melee + missile record potential for its
 /// men, times `1 + handicap` and rounded when the battle's difficulty gives one: a human unit on
 /// easy gets [74]; an AI unit on hard [75], on very hard [76].
@@ -508,8 +513,7 @@ struct Setup {
 fn setup(a: &[ArUnit], b: &[ArUnit], v: &ArVars) -> Setup {
     let pot_a: Vec<f32> = a.iter().map(|u| potential(u, v)).collect();
     let pot_b: Vec<f32> = b.iter().map(|u| potential(u, v)).collect();
-    let sa: f32 = pot_a.iter().sum();
-    let sb: f32 = pot_b.iter().sum();
+    let (sa, sb) = (side_potential(a, v), side_potential(b, v));
     let shock_a: f32 = a.iter().zip(&pot_a).filter(|(u, _)| shock(u.data.category)).map(|(_, p)| p).sum();
     let shock_b: f32 = b.iter().zip(&pot_b).filter(|(u, _)| shock(u.data.category)).map(|(_, p)| p).sum();
     let art = |s: &[ArUnit]| s.iter().filter(|u| u.data.category == 1).count();

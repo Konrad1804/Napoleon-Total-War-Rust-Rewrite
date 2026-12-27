@@ -1230,3 +1230,49 @@ fn character_looted_settlement_gives_the_character_and_no_faction() {
     let seen: Vec<String> = h.lua().load("return looted").eval().unwrap();
     assert_eq!(seen, vec!["true false"]);
 }
+
+/// A fought battle reaches the scripts as an autoresolved one does: the same events, the same handlers.
+#[test]
+fn a_fought_battle_fires_the_autoresolves_events() {
+    use ntw_sim::campaign::{CampaignCommand, CampaignUnit, ForceId, FoughtBattle, PendingBattle, UnitId};
+    const EVENTS: &str = "module(..., package.seeall)\nBattleCompleted = {}\nCharacterCompletedBattle = {}\n";
+    const SCRIPT: &str = r#"
+local events = require "data.events"
+seen = {}
+events.BattleCompleted[#events.BattleCompleted+1] = function() seen[#seen+1] = "battle" end
+events.CharacterCompletedBattle[#events.CharacterCompletedBattle+1] = function() seen[#seen+1] = "character" end
+"#;
+    let battle_host = || {
+        let src = ScriptSource::empty().with_memory_file("events.lua", EVENTS).with_memory_file("test.lua", SCRIPT);
+        let mut model = common::tiny_model();
+        let (fr, au) = (model.faction_by_key("france").unwrap().id, model.faction_by_key("austria").unwrap().id);
+        model.apply(CampaignCommand::DeclareWar { a: fr, b: au }).unwrap();
+        // Two armies with a general and one unit each.
+        for (faction, n, unit) in [(fr, 1, 1), (au, 2, 2)] {
+            let (_, general) = garrison_in_a_region_of(&mut model, faction, faction);
+            let force = model.world.forces.remove(&ForceId(70)).unwrap();
+            let mut c = model.world.characters.remove(&general).unwrap();
+            c.id = ntw_sim::campaign::CharacterId(n);
+            c.garrisoned_in = None;
+            let unit = CampaignUnit { id: UnitId(unit), unit_key: "u".into(), men: 80, max_men: 100, character: None, officer_name: Default::default() };
+            let id = ForceId(n as u32);
+            model.world.forces.insert(id, ntw_sim::campaign::MilitaryForce { id, faction, commander: Some(c.id), units: vec![unit], ..force });
+            model.world.characters.insert(c.id, c);
+        }
+        model.world.regions.clear();
+        model.pending_battle = Some(PendingBattle { attacker: ForceId(1), defenders: vec![ForceId(2)], settlement: None, resume: None, ambush: false });
+        let h = ScriptHost::new(model, "france", src).unwrap();
+        h.run_file("data/test.lua").unwrap();
+        h
+    };
+    let seen = |h: &ScriptHost| h.lua().load("return seen").eval::<Vec<String>>().unwrap();
+    let mut auto = battle_host();
+    let fired = auto.apply(CampaignCommand::Autoresolve).unwrap();
+    let won = auto.model().last_autoresolve.as_ref().unwrap().a_won;
+    let mut played = battle_host();
+    let result = FoughtBattle { attacker_won: won, survivors: Vec::new() };
+    assert_eq!(played.apply_fought_battle(result.clone()).unwrap(), fired);
+    assert_eq!(seen(&played), seen(&auto));
+    assert_eq!(seen(&played), ["battle", "character", "character"]);
+    assert!(played.apply_fought_battle(result).is_err(), "no battle is pending any more");
+}
