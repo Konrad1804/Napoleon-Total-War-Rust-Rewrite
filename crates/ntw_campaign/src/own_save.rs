@@ -40,6 +40,7 @@
 //! | 14 | regions keep their demand per commodity (`Region::commodity_demand`, `REGION` #32), which the load leaves as stored; an older save's regions get it from the demand step on the save's own GDP and town wealth (see [`read_with_start`]) |
 //! | 15 | the CAI map areas keep their high level connectivity indexes (`AiArea::hlcis`, `CAI_REGION` #1), from which the regions' land masses are built at map attach; an older save's areas take them from the campaign's start, or without one every region counts as lying on one land mass, with a warning (see [`read_with_start`]) |
 //! | 16 | regions keep their fortification damage entries (`SiegeState::fortifications`, `FORTIFICATIONS_BLOCK`); an older save takes them from the campaign's start, or without one keeps none, with a warning (see [`read_with_start`]) |
+//! | 17 | characters keep whether their abilities came from the source save (`CharacterDetails::abilities_from_save`); an older save's characters with any ability entry count as such (see [`read_with_start`]) |
 //!
 //! **What is saved.** The whole [`CampaignModel`] except the fields marked `serde(skip)` in
 //! `ntw_sim`: game data rebuilt on load (`rules` from the DB, `terrain` and the regions' land masses from the map), fields the
@@ -62,7 +63,7 @@ use crate::{CampaignInfo, LoadError, LoadedCampaign};
 /// The first bytes of every save in this format.
 pub const MAGIC: &[u8; 16] = b"NAPOLEONRUST\0SAV";
 /// The format version this build writes and the newest it reads.
-pub const FORMAT_VERSION: u32 = 16;
+pub const FORMAT_VERSION: u32 = 17;
 
 /// Everything a save holds besides its header.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -363,6 +364,8 @@ pub fn read(bytes: &[u8], db: &GameDatabase) -> Result<LoadedCampaign, FormatErr
 ///   their next finished walls item. A region the start does not have keeps none, counted in one warning;
 ///   without a usable start the load goes on with a warning and only walls whose walls item finishes after the
 ///   load take siege damage.
+/// * version 16 → 17, which needs no start: a character with any ability entry gets
+///   `CharacterDetails::abilities_from_save`, the test older builds made.
 pub fn read_with_start(bytes: &[u8], db: &GameDatabase, start: impl FnOnce() -> Result<CampaignModel, String>) -> Result<LoadedCampaign, FormatError> {
     let (version, info, data) = read_stored(bytes)?;
     let mut model = data.model;
@@ -482,6 +485,11 @@ pub fn read_with_start(bytes: &[u8], db: &GameDatabase, start: impl FnOnce() -> 
             }
             Some(Err(e)) => log::warn!("Own save format version {version}: the regions' fortification damage was not restored (no campaign start: {e}); no walls take siege damage until a walls item finishes there"),
             None => {}
+        }
+    }
+    if version < 17 {
+        for d in model.world.character_details.values_mut() {
+            d.abilities_from_save = !d.abilities.is_empty();
         }
     }
     // A save from before the victory conditions were kept reads none (`World::victory_conditions`), and

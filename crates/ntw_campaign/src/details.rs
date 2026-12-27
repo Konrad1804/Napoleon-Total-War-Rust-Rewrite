@@ -248,6 +248,9 @@ pub(crate) fn character_details(ch: &EsfRecord, dropped_bonuses: &mut usize) -> 
         .filter(|p| p.name == "PORTRAIT_DETAILS")
         .map(|p| Portrait { card: s(p.get(0)), alternative: s(p.get(1)), info: s(p.get(2)), index: p.get_i32(3).unwrap_or(0) })
         .unwrap_or_default();
+    let abilities: Vec<(String, i32, String)> = items(d, "AgentAbilities")
+        .filter_map(|it| Some((it.first()?.as_str()?.to_string(), it.get(1)?.as_i32()?, s(it.get(2)))))
+        .collect();
     Some(CharacterDetails {
         forename: loc(d.get(1)),
         surname: loc(d.get(2)),
@@ -262,9 +265,8 @@ pub(crate) fn character_details(ch: &EsfRecord, dropped_bonuses: &mut usize) -> 
         attributes: items(d, "AgentAttributes")
             .filter_map(|it| Some((it.first()?.as_str()?.to_string(), it.get(1)?.as_i32()?)))
             .collect(),
-        abilities: items(d, "AgentAbilities")
-            .filter_map(|it| Some((it.first()?.as_str()?.to_string(), it.get(1)?.as_i32()?, s(it.get(2)))))
-            .collect(),
+        abilities_from_save: !abilities.is_empty(),
+        abilities,
         attribute_bonuses: read_attribute_bonuses(d, dropped_bonuses),
         onscreen_name: loc(d.get(16)),
         post: ch.get_u32(8).unwrap_or(0),

@@ -378,7 +378,7 @@ pub(crate) fn as_version_1(bytes: &[u8]) -> Vec<u8> {
 /// and the stored relation beliefs' ally lists (12: `allies`, the one field a save may lack: a model with no stored
 /// belief has none), the risen armies' sides and the CAI random stream (13: `rebel_army_sides`, `cai_rng`), the regions' stored demand (14: `commodity_demand`)
 /// and the CAI areas' connectivity indexes (15: `hlcis`, which a save with no CAI area lacks too), the regions'
-/// fortification damage (16: `fortifications`).
+/// fortification damage (16: `fortifications`) and the characters' ability source flag (17: `abilities_from_save`).
 /// A list or map value ends at the `]` / `}` closing its own bracket (the made-up keys hold none; an
 /// `hlcis` item holds a `pieces` list), an
 /// `Option` of a faction id, a number or `cai_rng`'s `(state:…)` at its first `,`, a struct's last field (`,accumulated:`, the leading
@@ -389,6 +389,7 @@ pub(crate) fn as_version(bytes: &[u8], version: u32) -> Vec<u8> {
     flate2::read::ZlibDecoder::new(body).read_to_string(&mut text).expect("inflate");
     let current: SaveData = ron::from_str(&text).expect("a save of the current format");
     let (no_beliefs, no_ai_areas) = (current.model.director.beliefs.is_empty(), current.model.world.ai_areas.is_empty());
+    let no_details = current.model.world.character_details.is_empty();
     // The offset just past the bracket closing the one `value` starts with.
     fn bracket_end(value: &str, close: char) -> usize {
         let open = value.chars().next().expect("an opening bracket");
@@ -405,7 +406,7 @@ pub(crate) fn as_version(bytes: &[u8], version: u32) -> Vec<u8> {
         }
         panic!("value end");
     }
-    let added: [(u32, &str, char); 19] = [
+    let added: [(u32, &str, char); 20] = [
         (2, "unit_resources:[", ']'),
         (3, "road_holder:", ','),
         (3, "fortification_holder:", ','),
@@ -425,6 +426,7 @@ pub(crate) fn as_version(bytes: &[u8], version: u32) -> Vec<u8> {
         (14, "commodity_demand:[", ']'),
         (15, "hlcis:[", ']'),
         (16, "fortifications:[", ']'),
+        (17, "abilities_from_save:", ','),
     ];
     for (_, field, end_char) in added.into_iter().filter(|&(v, ..)| v > version) {
         let mut old = String::with_capacity(text.len());
@@ -444,7 +446,7 @@ pub(crate) fn as_version(bytes: &[u8], version: u32) -> Vec<u8> {
         // Every field is stripped from something, but for the ally lists of a save with no stored belief
         // (`DirectorState::beliefs`) and the connectivity indexes of a save with no CAI area
         // (`World::ai_areas`), read from the parsed save.
-        let may_lack = (field == "allies:[" && no_beliefs) || (field == "hlcis:[" && no_ai_areas);
+        let may_lack = (field == "allies:[" && no_beliefs) || (field == "hlcis:[" && no_ai_areas) || (field == "abilities_from_save:" && no_details);
         assert!((old.len() < text.len() || may_lack) && !old.contains(field), "no {field} to strip");
         text = old;
     }
@@ -1236,4 +1238,22 @@ fn the_cai_stream_round_trips_and_a_version_12_save_starts_it_from_the_preset() 
     assert_eq!(old.cai_rng, CaRng::new(CAI_RNG_SEED), "the exe's preset");
     assert!(old.world.rebel_army_sides.is_empty());
     assert_eq!(old.world.regions, now.world.regions, "the rest kept, as a current save loads (the load refreshes the GDP)");
+}
+
+/// Format version 17 keeps whether a character's abilities came from the source save. A version-16 save holds no such
+/// flag: its load sets it for every character with an ability entry, the test older builds made.
+#[test]
+fn a_version_16_save_marks_characters_with_abilities_as_loaded() {
+    use ntw_sim::campaign::CharacterId;
+    let db = ntw_data::GameDatabase::test_fixture();
+    let mut model = made_up_model();
+    model.world.character_details.entry(CharacterId(1)).or_default().abilities = vec![("can_duel".into(), 1, String::new())];
+    model.world.character_details.entry(CharacterId(2)).or_default();
+    let data = SaveData { human: "made_up_a".into(), model, rebel_faction: None, script_values: Vec::new(), restricted_units: Vec::new(), camera: None };
+    let current = write(&info(), &data).expect("write");
+    let flags = |m: &CampaignModel| [1, 2].map(|c| m.world.character_details[&CharacterId(c)].abilities_from_save);
+    let now = read_with_start(&current, &db, || panic!("start read for a current save")).expect("read").model;
+    assert_eq!(flags(&now), [false, false], "the stored flag kept");
+    let old = read_with_start(&as_version(&current, 16), &db, || panic!("version 16 needs no start")).expect("read").model;
+    assert_eq!(flags(&old), [true, false]);
 }
