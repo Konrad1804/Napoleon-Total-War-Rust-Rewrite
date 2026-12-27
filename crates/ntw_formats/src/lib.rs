@@ -76,6 +76,7 @@ pub mod preferences;
 pub mod projectile_fx;
 pub mod rigid_model;
 pub mod sea_waves;
+pub mod settings;
 pub mod sound;
 pub mod speedtree;
 pub mod tga;
