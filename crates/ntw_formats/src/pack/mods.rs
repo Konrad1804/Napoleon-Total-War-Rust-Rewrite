@@ -345,6 +345,11 @@ fn mods_folder_entries(dir: &Path, report: &mut ModReport) -> Vec<PathBuf> {
     ordered
 }
 
+/// A path written in a script, with `/` or `\` as on Windows, using this platform's separator.
+fn script_path(text: &str) -> String {
+    text.replace(['/', '\\'], std::path::MAIN_SEPARATOR_STR)
+}
+
 /// Lowercase file name of a pack named in a script (`a/b/X.pack` -> `x.pack`).
 fn script_pack_name(name: &str) -> String {
     name.rsplit(['/', '\\']).next().unwrap_or(name).to_ascii_lowercase()
@@ -394,7 +399,7 @@ impl ModResolver<'_> {
         let pack = match self.inactive.remove(&file) {
             Some(p) => p,
             None => {
-                let rel = name.replace('/', "\\");
+                let rel = script_path(name);
                 let found = self.work_dirs.iter().map(|d| d.join(&rel)).find(|p| p.is_file());
                 match found.map(|p| (PackFile::open(&p), p)) {
                     Some((Ok(p), _)) => p,
@@ -524,7 +529,7 @@ fn plan_layers(data_dir: &Path, language: &str, options: &ModOptions) -> Result<
                          stops reading the script here); ignored, the folder is still added"
                     ));
                 }
-                let p = root.join(d.replace('/', "\\"));
+                let p = root.join(script_path(d));
                 if p.is_dir() {
                     add_dir(&mut work_dirs, p);
                 } else {
@@ -1071,6 +1076,20 @@ mod tests {
 
         let (vfs, _) = Vfs::open_with_mods(&data, &opts("mod other_mod.pack;\nmod my_mod.pack;")).unwrap();
         assert_eq!(vfs.read("f.txt").unwrap(), b"other_mod");
+    }
+
+    /// Scripts are written for Windows: `\` and `/` both separate folders on every platform.
+    #[test]
+    fn script_paths_accept_both_separators() {
+        let data = fake_install("mods_separators");
+        let nested = data.parent().unwrap().join("extra").join("inner");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::write(nested.join("deep_mod.pack"), build_pack(3, &[("deep.txt", b"deep")])).unwrap();
+        let script = "add_working_directory extra\\inner;\nmod deep_mod.pack;\nmod sub\\nested.pack;";
+        let (vfs, report) = Vfs::open_with_mods(&data, &opts(script)).unwrap();
+        assert_eq!(vfs.read("h.txt").unwrap(), b"nested");
+        assert_eq!(vfs.read("deep.txt").unwrap(), b"deep");
+        assert!(report.warnings.is_empty(), "{:?}", report.warnings);
     }
 
     #[test]
