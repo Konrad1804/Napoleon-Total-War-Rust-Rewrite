@@ -49,7 +49,7 @@ fn vanilla_saves_hold_one_treaty_break_per_faction() {
         return;
     }
     let db = GameDatabase::from_install(&dir).expect("database");
-    for (name, alliances) in [("orig_fr_t1.save", 0), ("orig_fr_may1811.save", 0), (r"original\auto_save.save", 1)] {
+    for (name, alliances) in [("orig_fr_t1.save", 0), ("orig_fr_may1811.save", 0), ("original/auto_save.save", 1)] {
         let path = ev.join(name);
         if !path.is_file() {
             println!("SKIP: no {}", path.display());
@@ -71,7 +71,7 @@ fn counters_round_trip_through_a_save() {
         return;
     }
     let db = GameDatabase::from_install(&dir).expect("database");
-    let bytes = std::fs::read(dir.join(r"campaigns\eur_napoleon\startpos.esf")).unwrap();
+    let bytes = std::fs::read(dir.join("campaigns/eur_napoleon/startpos.esf")).unwrap();
     let esf = EsfFile::from_bytes(&bytes).unwrap();
     let l = ntw_campaign::read_esf(&esf, &db).unwrap();
     assert_vanilla_counters(&l.model, "eur_napoleon startpos", 0);
@@ -184,7 +184,7 @@ fn war_started_and_record_order_load_and_round_trip() {
         return;
     }
     let db = GameDatabase::from_install(&dir).expect("database");
-    let bytes = std::fs::read(dir.join(r"campaigns\eur_napoleon\startpos.esf")).unwrap();
+    let bytes = std::fs::read(dir.join("campaigns/eur_napoleon/startpos.esf")).unwrap();
     let esf = EsfFile::from_bytes(&bytes).unwrap();
     let l = ntw_campaign::read_esf(&esf, &db).unwrap();
     let w = &l.model.world;

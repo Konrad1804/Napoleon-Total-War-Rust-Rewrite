@@ -293,7 +293,7 @@ fn options_pages_read_a_file_in_the_originals_format() {
 #[test]
 fn load_game_page_lists_both_folders_and_loads_by_name() {
     let dir = data_dir();
-    let startpos = dir.join(r"campaigns\eur_napoleon\startpos.esf");
+    let startpos = dir.join("campaigns/eur_napoleon/startpos.esf");
     if !startpos.is_file() {
         eprintln!("skipped: no install");
         return;

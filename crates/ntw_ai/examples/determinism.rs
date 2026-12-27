@@ -102,7 +102,7 @@ fn battle(ticks: u32, seed: u32) -> Option<()> {
 /// `turn hash` after each turn.
 fn campaign(turns: u32) -> Option<()> {
     let dir = data_dir();
-    let sp = dir.join(r"campaigns\eur_napoleon\startpos.esf");
+    let sp = dir.join("campaigns/eur_napoleon/startpos.esf");
     let db = GameDatabase::from_install(&dir).ok()?;
     let data = Arc::new(CampaignAiData::from_install(&dir, &db).ok()?);
     let mut loaded = ntw_campaign::read_file(&sp, &db).ok()?;

@@ -42,7 +42,7 @@ fn other_income_matches_the_startpos_records() {
         "spa_napoleon",
         "tut_napoleon",
     ] {
-        let path = dir.join(format!(r"campaigns\{campaign}\startpos.esf"));
+        let path = dir.join(format!("campaigns/{campaign}/startpos.esf"));
         if !path.is_file() {
             continue;
         }
@@ -98,7 +98,7 @@ fn gdp_and_growth_match_the_startpos_records() {
     let db = GameDatabase::from_install(&dir).expect("database");
     let mut checked = 0;
     for campaign in ["eur_napoleon", "mp_eur_napoleon", "egy_napoleon", "ita_napoleon", "spa_napoleon", "tut_napoleon"] {
-        let path = dir.join(format!(r"campaigns\{campaign}\startpos.esf"));
+        let path = dir.join(format!("campaigns/{campaign}/startpos.esf"));
         if !path.is_file() {
             continue;
         }
@@ -970,7 +970,7 @@ fn recruiting_takes_no_population_in_the_vanilla_saves() {
 #[test]
 fn faction_power_is_the_originals_at_the_coalition_start() {
     let dir = data_dir();
-    let path = dir.join(r"campaigns\mp_eur_napoleon\startpos.esf");
+    let path = dir.join("campaigns/mp_eur_napoleon/startpos.esf");
     if !path.is_file() {
         println!("SKIP: no install at {}", dir.display());
         return;

@@ -29,7 +29,7 @@ fn main() {
         .unwrap_or_else(|| PathBuf::from(r"C:\Program Files (x86)\Steam\steamapps\common\Napoleon Total War\data"));
     let db = GameDatabase::from_install(&dir).expect("db");
     let data = Arc::new(CampaignAiData::from_install(&dir, &db).expect("AI tables"));
-    let startpos = EsfFile::open(dir.join(r"campaigns\eur_napoleon\startpos.esf")).expect("startpos");
+    let startpos = EsfFile::open(dir.join("campaigns/eur_napoleon/startpos.esf")).expect("startpos");
     let mut loaded = ntw_campaign::read_esf(&startpos, &db).expect("load");
     loaded.set_human("france");
     let vfs = Vfs::open_install(&dir).expect("packs");

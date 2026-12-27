@@ -34,7 +34,7 @@ fn fixture() -> Option<&'static Fixture> {
     static F: OnceLock<Option<Fixture>> = OnceLock::new();
     F.get_or_init(|| {
         let dir = data_dir();
-        let sp = dir.join(r"campaigns\eur_napoleon\startpos.esf");
+        let sp = dir.join("campaigns/eur_napoleon/startpos.esf");
         if !sp.is_file() {
             eprintln!("skipped: no install");
             return None;
