@@ -134,9 +134,12 @@ pub struct ScriptState {
     /// logged once (`game::type_error_once`).
     pub(crate) type_errors_logged: BTreeSet<(&'static str, &'static str)>,
     /// The model events a script command caused (`grant_faction_handover`, `force_make_peace`, `force_declare_war`, `force_make_protectorate`),
-    /// waiting for the host to fire them after the Lua that issued it returns
-    /// ([`crate::ScriptHost::apply`] and the turn steps; see `ScriptHost::fire_script_events`).
+    /// waiting for the host to fire them after the Lua that issued it returns (every host entry point
+    /// that runs Lua ends by firing them).
     pub(crate) script_events: Vec<CampaignEvent>,
+    /// Queued events already fired, waiting for the next command or turn step to return them to the
+    /// app.
+    pub(crate) fired_events: Vec<(CampaignEvent, crate::FireReport)>,
 }
 
 impl ScriptState {
@@ -156,6 +159,7 @@ impl ScriptState {
             character_log: Vec::new(),
             type_errors_logged: BTreeSet::new(),
             script_events: Vec::new(),
+            fired_events: Vec::new(),
         }
     }
 

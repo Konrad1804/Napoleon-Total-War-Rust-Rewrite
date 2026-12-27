@@ -613,6 +613,30 @@ fn force_declare_war_declares_war_and_returns_its_events() {
 }
 
 #[test]
+fn a_queued_event_fires_after_every_entry_point_and_the_next_command_returns_it() {
+    // A command issued outside a command or turn step: its event must reach the scripts before the
+    // next save, and the app with the next command.
+    use ntw_sim::campaign::{CampaignEvent, Stance};
+    let mut h = host();
+    let (fr, au) = (h.model().world.factions.values().find(|f| f.key == "france").unwrap().id, h.model().world.factions.values().find(|f| f.key == "austria").unwrap().id);
+    h.fire("NewSession", ScriptContext::default());
+    h.exec(
+        r#"local e = require "data.events"
+           order = {}
+           e.SavingGame[#e.SavingGame+1] = function()
+               order[#order+1] = "saving"
+               game_interface:force_declare_war("france", "austria")
+           end"#,
+    )
+    .unwrap();
+    h.save_values();
+    assert_eq!(h.model().world.stance(fr, au), Stance::War);
+    let fired = h.end_turn();
+    let war = |(e, _): &(CampaignEvent, _)| matches!(e, CampaignEvent::StanceChanged { stance: Stance::War, .. });
+    assert!(war(&fired[0]), "returned first: {:?}", fired.first());
+}
+
+#[test]
 fn force_declare_war_when_at_war_does_nothing() {
     // 0x0097A930 tests the war (0x008CE9B0) before it queues anything: no second CCQ_DECLARE_WAR, so no
     // stance change reaches the host and nothing is refused.

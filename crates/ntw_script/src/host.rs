@@ -173,14 +173,18 @@ impl ScriptHost {
     /// `require` (VFS, `.luac`, loose file).
     pub fn run_file(&self, path: &str) -> Result<(), ScriptError> {
         let f = self.source.find(path).ok_or_else(|| ScriptError::NotFound(path.to_string()))?;
-        load_chunk(&self.lua, &f.bytes, &f.chunk_name)?.call::<()>(())?;
-        Ok(())
+        let chunk = load_chunk(&self.lua, &f.bytes, &f.chunk_name)?;
+        let result = chunk.call::<()>(());
+        // Also after an error: the commands the chunk ran before it are applied.
+        drain_script_events(&self.lua, &self.state, &self.gate);
+        Ok(result?)
     }
 
     /// Runs a piece of Lua source (for tests and tools).
     pub fn exec(&self, code: &str) -> Result<(), ScriptError> {
-        self.lua.load(code).set_name("@ntw_exec").exec()?;
-        Ok(())
+        let result = self.lua.load(code).set_name("@ntw_exec").exec();
+        drain_script_events(&self.lua, &self.state, &self.gate);
+        Ok(result?)
     }
 
     /// Loads a campaign's scripts in the INFERRED engine order: `data/all_scripted.lua` (the
@@ -203,7 +207,7 @@ impl ScriptHost {
     /// The gate's agent-type check reads the context's character from the model; a model event
     /// fired by [`Self::fire_all`] carries the type it had when posted instead.
     pub fn fire(&self, name: &str, ctx: ScriptContext) -> FireReport {
-        fire_in(&self.lua, &self.state, &self.gate, name, ctx, None)
+        fire_and_drain(&self.lua, &self.state, &self.gate, name, ctx)
     }
 
     /// Ends the turn in the model and forwards every resulting script event to Lua, in the order
@@ -266,31 +270,26 @@ impl ScriptHost {
 
     /// Fires a command's events, then those its handlers' own commands queued.
     fn fire_command_events(&mut self, events: Vec<CampaignEvent>) -> Vec<(CampaignEvent, FireReport)> {
-        let mut out = self.fire_all(events);
+        // First what script events fired since the last command or turn step.
+        let mut out = self.take_fired();
+        out.extend(self.fire_all(events));
         out.extend(self.fire_script_events());
         out
     }
 
-    /// Fires the model events that script commands queued while the last Lua ran
-    /// (`ScriptState::script_events`: `grant_faction_handover`'s destruction, the commands of
-    /// `force_make_peace`, `force_declare_war` and `force_make_protectorate`), then those their own
-    /// handlers queued, until none is left, through [`Self::fire_all`] like a command's events, so
-    /// the caller gets every one (`OutcomeMovie` with an empty report). Run after
-    /// each batch of handlers in [`Self::apply`] and the turn steps; a command issued by a handler of
-    /// the opening events, a time trigger or a bare [`Self::fire`] waits for the next of those.
-    /// PROVISIONAL order: they fire after the batch whose handler issued the command. The exe has no
-    /// queue: a command posts its events at once (`0x00E30700`), so their handlers run inside the
-    /// handler that issued the command, before its next line (CONFIRMED; the design that matches it is
-    /// in CAMPAIGN_FIDELITY.md "Script event classes", "Order").
+    /// Fires the queued script events ([`drain_script_events`]) and returns every one fired that no
+    /// caller has had yet.
     fn fire_script_events(&mut self) -> Vec<(CampaignEvent, FireReport)> {
-        let mut out = Vec::new();
-        loop {
-            let queued = std::mem::take(&mut self.state.borrow_mut().script_events);
-            if queued.is_empty() {
-                return out;
-            }
-            out.extend(self.fire_all(queued));
-        }
+        drain_script_events(&self.lua, &self.state, &self.gate);
+        self.take_fired()
+    }
+
+    fn take_fired(&self) -> Vec<(CampaignEvent, FireReport)> {
+        std::mem::take(&mut self.state.borrow_mut().fired_events)
+    }
+
+    fn fire_all(&mut self, events: Vec<CampaignEvent>) -> Vec<(CampaignEvent, FireReport)> {
+        fire_all_in(&self.lua, &self.state, &self.gate, events)
     }
 
     /// Sets the campaign AI that plays the non-human factions in the turn loop (see
@@ -303,7 +302,7 @@ impl ScriptHost {
     /// fired, so handlers see the state of that moment (PROVISIONAL phase order, see
     /// `ntw_sim::campaign::turn`). The model is not borrowed while Lua runs.
     fn run_steps(&mut self) -> Vec<(CampaignEvent, FireReport)> {
-        let mut out = Vec::new();
+        let mut out = self.take_fired();
         loop {
             // An AI faction's turn: the AI hook plays it before the (empty) `AiTurn` step runs.
             let next = self.state.borrow().model.turn.queue.front().copied();
@@ -320,130 +319,11 @@ impl ScriptHost {
         out
     }
 
-    /// The one path from the model's events to the scripts and the caller (commands, turn steps and
-    /// AI turns alike): fires every script event in `events`, in order, and returns every event, a
-    /// script event with its report, a project event (`CharacterMoved`, `ForceDestroyed`,
-    /// `OutcomeMovie`, the diagnostics...: no script name, as the exe declares no such script event)
-    /// unfired with an empty report, for the app's move animations, outcome movies and logs.
-    fn fire_all(&mut self, events: Vec<CampaignEvent>) -> Vec<(CampaignEvent, FireReport)> {
-        let mut out = Vec::new();
-        for ev in events {
-            if let Some(name) = ev.script_name() {
-                let ctx = self.context_for(&ev);
-                let report = fire_in(&self.lua, &self.state, &self.gate, name, ctx, ev.agent_type());
-                out.push((ev, report));
-            } else {
-                out.push((ev, FireReport::default()));
-            }
-        }
-        out
-    }
-
     /// The context of a model event: what the event carries, as far as its exe class answers it
     /// ([`event_classes::CLASSES`]: a class without, say, a faction accessor gives its handlers no
     /// faction, whoever the event concerns). A project event (no script name) has none.
     pub fn context_for(&self, ev: &CampaignEvent) -> ScriptContext {
-        let Some(name) = ev.script_name() else { return ScriptContext::default() };
-        let st = self.state.borrow();
-        let w = &st.model.world;
-        let mut c = ScriptContext::default();
-        match ev {
-            CampaignEvent::FactionRoundStart { faction }
-            | CampaignEvent::FactionTurnStart { faction }
-            | CampaignEvent::FactionTurnEnd { faction }
-            | CampaignEvent::PendingBankruptcy { faction }
-            | CampaignEvent::FactionBecomesLiberationProtectorate { faction } => c.faction = st.faction_key(*faction),
-            CampaignEvent::RegionTurnStart { region }
-            | CampaignEvent::RegionTurnEnd { region }
-            | CampaignEvent::SlotTurnStart { region, .. }
-            | CampaignEvent::RegionRiots { region }
-            | CampaignEvent::RegionStrikes { region }
-            | CampaignEvent::RegionIssuesDemands { region }
-            | CampaignEvent::RegionRebels { region } => c.region = w.regions.get(region).map(|r| r.key.clone()),
-            CampaignEvent::CharacterTurnStart { character, .. }
-            | CampaignEvent::CharacterTurnEnd { character, .. }
-            | CampaignEvent::CharacterCreated { character, .. }
-            | CampaignEvent::CharacterPromoted { character, .. }
-            | CampaignEvent::SufferSpyingAttempt { character, .. }
-            | CampaignEvent::SpyingAttemptSuccess { character, .. }
-            | CampaignEvent::CharacterFactionSpyAttemptSuccessful { character, .. }
-            | CampaignEvent::CharacterFactionSuffersSuccessfulSpyAttempt { character, .. }
-            | CampaignEvent::EspionageAgentApprehended { character, .. }
-            | CampaignEvent::SufferAssassinationAttempt { character, .. }
-            | CampaignEvent::AssassinationAttemptSuccess { character, .. }
-            | CampaignEvent::CharacterCriticallyFailsAssassination { character, .. }
-            | CampaignEvent::SabotageAttemptSuccess { character, .. }
-            | CampaignEvent::ArmySabotageAttemptSuccess { character, .. }
-            | CampaignEvent::HarassmentAttemptSuccess { character, .. }
-            | CampaignEvent::DuelFought { character, .. }
-            | CampaignEvent::CharacterBuildsSpyNetwork { character, .. }
-            | CampaignEvent::MovementPointsExhausted { character, .. }
-            | CampaignEvent::CharacterCompletedBattle { character, .. }
-            | CampaignEvent::CharacterLootedSettlement { character, .. }
-            | CampaignEvent::CharacterEmbarksNavy { character, .. }
-            | CampaignEvent::CharacterDisembarksNavy { character, .. } => c.character = Some(character.raw()),
-            CampaignEvent::CharacterEntersGarrison { character, region } => {
-                c.character = Some(character.raw());
-                c.settlement = w.regions.get(region).map(|r| r.settlement.key.clone());
-            }
-            CampaignEvent::SettlementOccupied { region, .. } | CampaignEvent::CampaignBuildingDamaged { region, .. } => {
-                c.settlement = w.regions.get(region).map(|r| r.settlement.key.clone());
-            }
-            // PROVISIONAL: the class also answers a character (+0x1C, the event's second object); which
-            // one the exe passes is not traced, so none is given.
-            CampaignEvent::BuildingCompleted { region, slot } => {
-                if let Some(r) = w.regions.get(region) {
-                    c.settlement = Some(r.settlement.key.clone());
-                    c.building_level = r.building_at(*slot).map(|b| b.level_key.clone());
-                }
-            }
-            // PROVISIONAL: these classes answer objects our events do not carry, so their handlers get
-            // none: the ordered building (+0x64), the researching character (+0x1C; the class has no
-            // faction accessor) and the two armies' characters (+0x1C / +0x20; without one the gate
-            // keeps the merge event from Lua).
-            CampaignEvent::BuildingConstructionIssuedByPlayer { .. }
-            | CampaignEvent::ResearchCompleted { .. }
-            | CampaignEvent::CampaignArmiesMerge { .. } => {}
-            // Our own event (not 1:1; the exe declares the name but never posts it and no shipped script
-            // handles it, `CampaignEvent::PreBattle`), kept for mods: its context is our own choice.
-            CampaignEvent::PreBattle { attacker } => {
-                c.faction = w.forces.get(attacker).and_then(|f| st.faction_key(f.faction));
-            }
-            // The context answers only its candidate holder (vtable 0x01358184 +0x48, 0x0044A500).
-            CampaignEvent::HistoricalEvents => c.historical_events = true,
-            // The victory test `0x0096FCE0` builds `VictoryConditionMet` (vtable `0x0135FE54`) with the
-            // faction at +0x10, which its faction getter (+0x38, `0x0044A500`) returns; every getter of
-            // `VictoryConditionFailed` (vtable `0x0135FD98`) is the null stub `0x00461180` (CONFIRMED).
-            CampaignEvent::VictoryConditionMet { faction } => c.faction = st.faction_key(*faction),
-            CampaignEvent::VictoryConditionFailed { .. } => {}
-            // Classes that answer nothing our context carries: the tax event its own payload (+0xAC),
-            // the unit events their unit (+0x24), the battle event its results (+0xA0..+0xA8).
-            CampaignEvent::GovernorshipTaxRateChanged { .. }
-            | CampaignEvent::RecruitmentItemIssuedByPlayer { .. }
-            | CampaignEvent::UnitTrained { .. }
-            | CampaignEvent::UnitTurnEnd { .. }
-            | CampaignEvent::BattleCompleted { .. } => {}
-            // Project events: no script name, so the first line returned already.
-            CampaignEvent::CharacterMoved { .. }
-            | CampaignEvent::ForceDestroyed { .. }
-            | CampaignEvent::CharacterHired { .. }
-            | CampaignEvent::AgentActionResolved { .. }
-            | CampaignEvent::CaptureChoicePending { .. }
-            | CampaignEvent::CaptureResolved { .. }
-            | CampaignEvent::StanceChanged { .. }
-            | CampaignEvent::GovernmentChanged { .. }
-            | CampaignEvent::ConstructionItemDropped { .. }
-            | CampaignEvent::FactionDestroyed { .. }
-            | CampaignEvent::OutcomeMovie { .. }
-            | CampaignEvent::CampaignLost { .. }
-            | CampaignEvent::AllyWarCallPending { .. }
-            | CampaignEvent::ExchangePending { .. }
-            | CampaignEvent::Message { .. } => {}
-        }
-        match event_classes::class_of(name) {
-            Some(class) => class.offer(c),
-            None => c,
-        }
+        context_of(&self.state, ev)
     }
 
     /// Advances script time by `seconds` and fires `TimeTrigger` (context.string = trigger name)
@@ -512,8 +392,9 @@ impl ScriptHost {
     /// so there it gives the default (CONFIRMED).
     pub fn load_values(&mut self, values: Vec<ScriptValue>) -> FireReport {
         self.state.borrow_mut().values_to_load = values.into();
-        let report = self.fire("LoadingGame", ScriptContext::default());
+        let report = fire_in(&self.lua, &self.state, &self.gate, "LoadingGame", ScriptContext::default(), None);
         self.state.borrow_mut().values_to_load.clear();
+        drain_script_events(&self.lua, &self.state, &self.gate);
         report
     }
 
@@ -566,7 +447,7 @@ pub struct ScriptHandle {
 impl ScriptHandle {
     /// [`ScriptHost::fire`].
     pub fn fire(&self, name: &str, ctx: ScriptContext) -> FireReport {
-        fire_in(&self.lua, &self.state, &self.gate, name, ctx, None)
+        fire_and_drain(&self.lua, &self.state, &self.gate, name, ctx)
     }
 
     /// [`ScriptHost::save_values`].
@@ -650,7 +531,164 @@ fn fire_in(lua: &Lua, state: &Shared, gate: &EventGate, name: &str, ctx: ScriptC
 fn save_values_in(lua: &Lua, state: &Shared, gate: &EventGate) -> (Vec<ScriptValue>, FireReport) {
     state.borrow_mut().saved_values.clear();
     let report = fire_in(lua, state, gate, "SavingGame", ScriptContext::default(), None);
-    (std::mem::take(&mut state.borrow_mut().saved_values), report)
+    let values = std::mem::take(&mut state.borrow_mut().saved_values);
+    // Before the caller writes the model: a command of a `SavingGame` handler is in the save, so its
+    // events must have reached the scripts.
+    drain_script_events(lua, state, gate);
+    (values, report)
+}
+
+/// [`fire_in`] as an entry point of its own: the events its handlers' commands queued fire after it.
+fn fire_and_drain(lua: &Lua, state: &Shared, gate: &EventGate, name: &str, ctx: ScriptContext) -> FireReport {
+    let report = fire_in(lua, state, gate, name, ctx, None);
+    drain_script_events(lua, state, gate);
+    report
+}
+
+/// Fires the model events that script commands queued while the last Lua ran
+/// (`ScriptState::script_events`: `grant_faction_handover`'s destruction, the commands of
+/// `force_make_peace`, `force_declare_war` and `force_make_protectorate`), then those their own
+/// handlers queued, until none is left, through [`fire_all_in`] like a command's events. Every host
+/// entry point that runs Lua ends with this, so no queued event is still waiting when the game saves
+/// (the queue is not saved). What fired is kept in `ScriptState::fired_events` for the next command
+/// or turn step to return.
+/// PROVISIONAL order: they fire after the batch whose handler issued the command. The exe has no
+/// queue: a command posts its events at once (`0x00E30700`), so their handlers run inside the
+/// handler that issued the command, before its next line (CONFIRMED; the design that matches it is
+/// in CAMPAIGN_FIDELITY.md "Script event classes", "Order").
+fn drain_script_events(lua: &Lua, state: &Shared, gate: &EventGate) {
+    loop {
+        if state.borrow().script_events.is_empty() {
+            return;
+        }
+        let queued = std::mem::take(&mut state.borrow_mut().script_events);
+        let fired = fire_all_in(lua, state, gate, queued);
+        state.borrow_mut().fired_events.extend(fired);
+    }
+}
+
+/// The one path from the model's events to the scripts and the caller (commands, turn steps and
+/// AI turns alike): fires every script event in `events`, in order, and returns every event, a
+/// script event with its report, a project event (`CharacterMoved`, `ForceDestroyed`,
+/// `OutcomeMovie`, the diagnostics...: no script name, as the exe declares no such script event)
+/// unfired with an empty report, for the app's move animations, outcome movies and logs.
+fn fire_all_in(lua: &Lua, state: &Shared, gate: &EventGate, events: Vec<CampaignEvent>) -> Vec<(CampaignEvent, FireReport)> {
+    let mut out = Vec::new();
+    for ev in events {
+        if let Some(name) = ev.script_name() {
+            let ctx = context_of(state, &ev);
+            let report = fire_in(lua, state, gate, name, ctx, ev.agent_type());
+            out.push((ev, report));
+        } else {
+            out.push((ev, FireReport::default()));
+        }
+    }
+    out
+}
+
+/// [`ScriptHost::context_for`].
+fn context_of(state: &Shared, ev: &CampaignEvent) -> ScriptContext {
+    let Some(name) = ev.script_name() else { return ScriptContext::default() };
+    let st = state.borrow();
+    let w = &st.model.world;
+    let mut c = ScriptContext::default();
+    match ev {
+        CampaignEvent::FactionRoundStart { faction }
+        | CampaignEvent::FactionTurnStart { faction }
+        | CampaignEvent::FactionTurnEnd { faction }
+        | CampaignEvent::PendingBankruptcy { faction }
+        | CampaignEvent::FactionBecomesLiberationProtectorate { faction } => c.faction = st.faction_key(*faction),
+        CampaignEvent::RegionTurnStart { region }
+        | CampaignEvent::RegionTurnEnd { region }
+        | CampaignEvent::SlotTurnStart { region, .. }
+        | CampaignEvent::RegionRiots { region }
+        | CampaignEvent::RegionStrikes { region }
+        | CampaignEvent::RegionIssuesDemands { region }
+        | CampaignEvent::RegionRebels { region } => c.region = w.regions.get(region).map(|r| r.key.clone()),
+        CampaignEvent::CharacterTurnStart { character, .. }
+        | CampaignEvent::CharacterTurnEnd { character, .. }
+        | CampaignEvent::CharacterCreated { character, .. }
+        | CampaignEvent::CharacterPromoted { character, .. }
+        | CampaignEvent::SufferSpyingAttempt { character, .. }
+        | CampaignEvent::SpyingAttemptSuccess { character, .. }
+        | CampaignEvent::CharacterFactionSpyAttemptSuccessful { character, .. }
+        | CampaignEvent::CharacterFactionSuffersSuccessfulSpyAttempt { character, .. }
+        | CampaignEvent::EspionageAgentApprehended { character, .. }
+        | CampaignEvent::SufferAssassinationAttempt { character, .. }
+        | CampaignEvent::AssassinationAttemptSuccess { character, .. }
+        | CampaignEvent::CharacterCriticallyFailsAssassination { character, .. }
+        | CampaignEvent::SabotageAttemptSuccess { character, .. }
+        | CampaignEvent::ArmySabotageAttemptSuccess { character, .. }
+        | CampaignEvent::HarassmentAttemptSuccess { character, .. }
+        | CampaignEvent::DuelFought { character, .. }
+        | CampaignEvent::CharacterBuildsSpyNetwork { character, .. }
+        | CampaignEvent::MovementPointsExhausted { character, .. }
+        | CampaignEvent::CharacterCompletedBattle { character, .. }
+        | CampaignEvent::CharacterLootedSettlement { character, .. }
+        | CampaignEvent::CharacterEmbarksNavy { character, .. }
+        | CampaignEvent::CharacterDisembarksNavy { character, .. } => c.character = Some(character.raw()),
+        CampaignEvent::CharacterEntersGarrison { character, region } => {
+            c.character = Some(character.raw());
+            c.settlement = w.regions.get(region).map(|r| r.settlement.key.clone());
+        }
+        CampaignEvent::SettlementOccupied { region, .. } | CampaignEvent::CampaignBuildingDamaged { region, .. } => {
+            c.settlement = w.regions.get(region).map(|r| r.settlement.key.clone());
+        }
+        // PROVISIONAL: the class also answers a character (+0x1C, the event's second object); which
+        // one the exe passes is not traced, so none is given.
+        CampaignEvent::BuildingCompleted { region, slot } => {
+            if let Some(r) = w.regions.get(region) {
+                c.settlement = Some(r.settlement.key.clone());
+                c.building_level = r.building_at(*slot).map(|b| b.level_key.clone());
+            }
+        }
+        // PROVISIONAL: these classes answer objects our events do not carry, so their handlers get
+        // none: the ordered building (+0x64), the researching character (+0x1C; the class has no
+        // faction accessor) and the two armies' characters (+0x1C / +0x20; without one the gate
+        // keeps the merge event from Lua).
+        CampaignEvent::BuildingConstructionIssuedByPlayer { .. }
+        | CampaignEvent::ResearchCompleted { .. }
+        | CampaignEvent::CampaignArmiesMerge { .. } => {}
+        // Our own event (not 1:1; the exe declares the name but never posts it and no shipped script
+        // handles it, `CampaignEvent::PreBattle`), kept for mods: its context is our own choice.
+        CampaignEvent::PreBattle { attacker } => {
+            c.faction = w.forces.get(attacker).and_then(|f| st.faction_key(f.faction));
+        }
+        // The context answers only its candidate holder (vtable 0x01358184 +0x48, 0x0044A500).
+        CampaignEvent::HistoricalEvents => c.historical_events = true,
+        // The victory test `0x0096FCE0` builds `VictoryConditionMet` (vtable `0x0135FE54`) with the
+        // faction at +0x10, which its faction getter (+0x38, `0x0044A500`) returns; every getter of
+        // `VictoryConditionFailed` (vtable `0x0135FD98`) is the null stub `0x00461180` (CONFIRMED).
+        CampaignEvent::VictoryConditionMet { faction } => c.faction = st.faction_key(*faction),
+        CampaignEvent::VictoryConditionFailed { .. } => {}
+        // Classes that answer nothing our context carries: the tax event its own payload (+0xAC),
+        // the unit events their unit (+0x24), the battle event its results (+0xA0..+0xA8).
+        CampaignEvent::GovernorshipTaxRateChanged { .. }
+        | CampaignEvent::RecruitmentItemIssuedByPlayer { .. }
+        | CampaignEvent::UnitTrained { .. }
+        | CampaignEvent::UnitTurnEnd { .. }
+        | CampaignEvent::BattleCompleted { .. } => {}
+        // Project events: no script name, so the first line returned already.
+        CampaignEvent::CharacterMoved { .. }
+        | CampaignEvent::ForceDestroyed { .. }
+        | CampaignEvent::CharacterHired { .. }
+        | CampaignEvent::AgentActionResolved { .. }
+        | CampaignEvent::CaptureChoicePending { .. }
+        | CampaignEvent::CaptureResolved { .. }
+        | CampaignEvent::StanceChanged { .. }
+        | CampaignEvent::GovernmentChanged { .. }
+        | CampaignEvent::ConstructionItemDropped { .. }
+        | CampaignEvent::FactionDestroyed { .. }
+        | CampaignEvent::OutcomeMovie { .. }
+        | CampaignEvent::CampaignLost { .. }
+        | CampaignEvent::AllyWarCallPending { .. }
+        | CampaignEvent::ExchangePending { .. }
+        | CampaignEvent::Message { .. } => {}
+    }
+    match event_classes::class_of(name) {
+        Some(class) => class.offer(c),
+        None => c,
+    }
 }
 
 /// Loads a chunk: source text as it is, bytecode after [`luac::convert_chunk`].

@@ -342,7 +342,7 @@ fn dispatch(lua: &Lua, s: &Shared, name: &'static str, args: &MultiValue) -> mlu
         // Unknown killer or target: nothing. The rule (window, draw, destruction) is the model's
         // (`CampaignModel::grant_faction_handover`). Its events (the forces destroyed, the killer's new
         // garrison colonel, a human target's `FactionDestroyed` and defeat movie) are queued for the host,
-        // which fires them once the calling Lua returns (`ScriptHost::fire_script_events`).
+        // which fires them once the calling Lua returns (`host.rs `drain_script_events``).
         "grant_faction_handover" => {
             let (Some(killer), Some(target), Some(min_turn), Some(max_turn)) = (arg_str(args, 1), arg_str(args, 2), arg_int(args, 3), arg_int(args, 4)) else {
                 return bad_args(s, text);
@@ -705,7 +705,7 @@ fn bad_args(s: &Shared, text: String) -> mlua::Result<Value> {
 }
 
 /// Queues the events of the model commands a script call applied, for the host to fire once the
-/// calling Lua returns (`ScriptHost::fire_script_events`), and logs the call once, with every refusal
+/// calling Lua returns (`host.rs `drain_script_events``), and logs the call once, with every refusal
 /// the model gave.
 fn queue_command_results(
     st: &mut ScriptState,
