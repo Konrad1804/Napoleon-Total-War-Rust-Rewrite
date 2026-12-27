@@ -41,10 +41,12 @@ pub struct BattleSim {
     finished: bool,
     /// The battle file's time limit and timeout winner (none for the test slice).
     pub victory: VictoryRules,
-    /// How the battle ended (Ongoing until then).
-    pub outcome: Outcome,
-    /// The player chose to keep fighting after the result.
-    pub continued: bool,
+    /// How the battle ended (Ongoing until then). Private: [`Self::finish`] writes it, read it
+    /// with [`Self::outcome`].
+    outcome: Outcome,
+    /// The player chose to keep fighting after the result. Private: [`Self::continue_battle`]
+    /// writes it, read it with [`Self::continued`].
+    continued: bool,
     /// `battle_description/battle_script` of the battle file (e.g. `Arcole_Battle`).
     pub battle_script: Option<String>,
     /// The player's commands and camera inputs since the last script tick, for the battle script's
@@ -106,6 +108,16 @@ impl BattleSim {
         } else {
             BattlePhase::Conflict
         }
+    }
+
+    /// How the battle ended ([`Outcome::Ongoing`] until [`Self::finish`]).
+    pub fn outcome(&self) -> Outcome {
+        self.outcome
+    }
+
+    /// Whether the player chose to keep fighting after the result ([`Self::continue_battle`]).
+    pub fn continued(&self) -> bool {
+        self.continued
     }
 
     /// Ends the deployment phase (`0x00551BA0`, [`Battle::end_deployment`]: the selected deployable
