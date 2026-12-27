@@ -142,7 +142,7 @@ pub(super) struct PostedCall {
 }
 
 /// One [`Inner::find_under_root`] answer: for the component name `name`, the last search's
-/// (world generation, root, component found).
+/// (tree generation, root, component found).
 struct NamedNode {
     name: String,
     found: (u64, NodeId, Option<NodeId>),
@@ -249,16 +249,16 @@ impl Inner {
     }
 
     /// The first component named `name` under the root, depth first ([`UiWorld::find`]), found
-    /// once per UI change: the answer is kept with the world's
-    /// [`generation`](super::world::UiWorld::generation) and the root it was found under and reused
-    /// while both are unchanged (nothing in the tree changed, so a new search would give the same
-    /// answer). One entry per name asked for (the key bindings' components), kept for the host's
+    /// once per tree change: the answer is kept with the world's
+    /// [`tree_generation`](super::world::UiWorld::tree_generation) and the root it was found under
+    /// and reused while both are unchanged (no component was created, destroyed, moved or renamed,
+    /// so a new search would give the same answer). One entry per name asked for (the key bindings' components), kept for the host's
     /// life.
     pub(super) fn find_under_root(&self, name: &str) -> Option<NodeId> {
         let root = self.root_node()?;
         let world = self.world.borrow();
         let mut nodes = self.named_nodes.borrow_mut();
-        let stamp = (world.generation, root);
+        let stamp = (world.tree_generation(), root);
         match nodes.iter_mut().find(|n| n.name == name) {
             Some(n) if (n.found.0, n.found.1) == stamp => n.found.2,
             Some(n) => {
@@ -1138,10 +1138,8 @@ fn create_layout(lua: &Lua, inner: &Rc<Inner>, path: &str, id: Option<&str>, par
     for &c in &created {
         run_component_scripts(lua, inner, c, (c == root).then_some(top.id.as_str()));
     }
-    if let Some(name) = id
-        && let Some(n) = inner.world.borrow_mut().get_mut(root)
-    {
-        n.data.id = name.to_owned();
+    if let Some(name) = id {
+        inner.world.borrow_mut().rename(root, name);
     }
     Ok(root)
 }
@@ -1318,13 +1316,13 @@ fn finish_created(
 ) -> mlua::Result<()> {
     {
         let mut w = inner.world.borrow_mut();
-        if let Some(n) = w.get_mut(new) {
-            if let Some(id) = id {
-                n.data.id = id.to_owned();
-            }
-            if let (Some(x), Some(y)) = pos {
-                n.offset = (x, y);
-            }
+        if let Some(id) = id {
+            w.rename(new, id);
+        }
+        if let Some(n) = w.get_mut(new)
+            && let (Some(x), Some(y)) = pos
+        {
+            n.offset = (x, y);
         }
     }
     apply_created_lists(inner, new, texts, images)?;

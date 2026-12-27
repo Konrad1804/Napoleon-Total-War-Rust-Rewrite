@@ -197,6 +197,10 @@ pub struct UiWorld {
     nodes: Vec<Option<UiNode>>,
     /// Bumped on every change, so a renderer knows when to redraw.
     pub generation: u64,
+    /// Bumped when the tree's shape, child order or a component's id changes, i.e. when a search
+    /// by name ([`find`](Self::find)) could give another answer. Ids change only through
+    /// [`rename`](Self::rename).
+    tree_generation: u64,
     /// Something the layout depends on changed (an offset, a size, docking, a state, the tree's
     /// shape) since the host last laid the tree out; [`update_appearance`](Self::update_appearance)
     /// changes leave it alone. The host clears it after a layout (`host.rs` `lay_out_if_stale`).
@@ -209,6 +213,19 @@ impl UiWorld {
     /// An empty world.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The counter of changes to what a search by name reads (see `tree_generation`).
+    pub fn tree_generation(&self) -> u64 {
+        self.tree_generation
+    }
+
+    /// Gives a component a new id. Counts as a change like [`get_mut`](Self::get_mut).
+    pub fn rename(&mut self, id: NodeId, name: &str) {
+        self.tree_generation += 1;
+        if let Some(n) = self.get_mut(id) {
+            n.data.id = name.to_owned();
+        }
     }
 
     /// A node, if it exists.
@@ -283,6 +300,7 @@ impl UiWorld {
             self.instantiate(c, Some(id), layout_file, created);
         }
         self.generation += 1;
+        self.tree_generation += 1;
         self.layout_dirty = true;
         id
     }
@@ -312,6 +330,7 @@ impl UiWorld {
             self.clone_subtree(c, Some(id), created);
         }
         self.generation += 1;
+        self.tree_generation += 1;
         self.layout_dirty = true;
         Some(id)
     }
@@ -348,6 +367,7 @@ impl UiWorld {
             pn.children = order;
         }
         self.generation += 1;
+        self.tree_generation += 1;
         true
     }
 
@@ -386,6 +406,7 @@ impl UiWorld {
             c.parent = Some(parent);
         }
         self.generation += 1;
+        self.tree_generation += 1;
         self.layout_dirty = true;
     }
 
@@ -400,6 +421,7 @@ impl UiWorld {
             c.parent = None;
         }
         self.generation += 1;
+        self.tree_generation += 1;
         self.layout_dirty = true;
     }
 
@@ -727,6 +749,43 @@ mod tests {
         w.divorce_from_parent(p);
         assert_eq!(at(&w, p), (648.0, -1.0, 624.0, 720.0), "a divorced component keeps its place");
         assert_eq!(at(&w, i), (653.0, 4.0, 10.0, 10.0));
+    }
+
+    /// The by-name searches' counter: text, tooltip and state changes leave it (they still ask for
+    /// a redraw); creating, copying, moving, reordering, renaming and destroying change it.
+    #[test]
+    fn only_tree_changes_move_the_tree_generation() {
+        let mut root = comp("root", 100, 100, (0, 0), 0);
+        root.children = vec![comp("a", 10, 10, (0, 0), 0), comp("b", 10, 10, (0, 0), 0)];
+        let mut w = UiWorld::new();
+        let r = w.instantiate(&root, None, "x", &mut Vec::new());
+        let (a, b) = (w.find(r, "a").unwrap(), w.find(r, "b").unwrap());
+        let (tree, redraw) = (w.tree_generation(), w.generation);
+        w.update_appearance(a, |n| set_changed(&mut n.text_override, Some("t".into())));
+        w.update_appearance(a, |n| set_changed(&mut n.tooltip, Some("tip".into())));
+        w.get_mut(a).unwrap().offset = (1.0, 1.0);
+        assert!(w.generation > redraw);
+        assert_eq!(w.tree_generation(), tree);
+
+        let mut last = tree;
+        let mut moved = |w: &UiWorld, what: &str| {
+            assert!(w.tree_generation() > last, "{what}");
+            last = w.tree_generation();
+        };
+        let c = w.instantiate(&comp("c", 1, 1, (0, 0), 0), Some(r), "x", &mut Vec::new());
+        moved(&w, "create");
+        w.clone_subtree(c, Some(r), &mut Vec::new()).unwrap();
+        moved(&w, "copy");
+        w.reorder_children(r, &[b, a]);
+        moved(&w, "reorder");
+        w.adopt(a, b, None);
+        moved(&w, "adopt");
+        w.divorce_from_parent(b);
+        moved(&w, "divorce");
+        w.rename(a, "z");
+        moved(&w, "rename");
+        w.destroy(c);
+        moved(&w, "destroy");
     }
 
     #[test]
