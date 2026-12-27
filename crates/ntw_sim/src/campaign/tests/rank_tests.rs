@@ -375,7 +375,8 @@ fn zeal_counts_the_own_and_faction_bonus_only_where_the_feature_is_on() {
 
 /// polish72: the rank reads one bonus of the faction's sum without building it
 /// (`Effects::faction_bonus`); it is the built sum's value for every source: saved base entries
-/// (basic, an id outside the basic names, another type), technologies and a minister's own set.
+/// (basic, an id outside the basic names, another type), technologies, a minister's post set at his
+/// level and a minister's own set.
 #[test]
 fn one_faction_bonus_is_the_built_sums_value() {
     use super::effects::{Effects, SavedBonus};
@@ -391,11 +392,15 @@ fn one_faction_bonus_is_the_built_sums_value() {
         SavedBonus { kind: 1, bonus: 0x98, value: 9.0, ..Default::default() },
         SavedBonus { kind: 6, bonus: basic("land_command_attack"), value: 7.0, qualifier: "upper".into(), ..Default::default() },
     ];
+    let rules = &mut Arc::make_mut(&mut m.rules).effects;
+    for level in 0..10 {
+        rules.insert_ministerial(("army".into(), level), [("t_land_command_attack", 4.0)]);
+    }
     let sum = Effects::faction_sum(&m, A);
     for bonus in RANK_BONUSES.iter().copied().chain(["conversion", "not_a_bonus"]) {
         assert_eq!(Effects::faction_bonus(&m, A, bonus), sum.get(bonus), "{bonus}");
     }
-    assert_eq!(Effects::faction_bonus(&m, A, "land_command_attack"), 0.5 + 0.25 + 3.0 + 2.0);
+    assert_eq!(Effects::faction_bonus(&m, A, "land_command_attack"), 0.5 + 0.25 + 3.0 + 4.0 + 2.0);
     assert_eq!(Effects::faction_bonus(&m, FactionId(9999), "land_command_attack"), 0.0);
 }
 
@@ -424,6 +429,10 @@ fn the_rank_builds_the_own_set_only_when_it_reads_it() {
     assert!(own.is_built());
     let held = Effects::character_effects(&m, c);
     assert_eq!(super::agents::rank_original(&m, c, &OwnEffects::held(&held), true), 2 + 1 + 2);
+    // The faction bonus's view reads the same rank and builds no set.
+    let own = OwnEffects::sources(&m, c);
+    assert_eq!(super::agents::rank_original(&m, c, &own, true), 2 + 1 + 2);
+    assert!(!own.is_built());
     // Without an army no bonus is read: the same trait, no set.
     m.world.forces.remove(&ForceId(1000));
     let own = OwnEffects::of(&m, c);

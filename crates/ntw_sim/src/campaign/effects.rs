@@ -271,6 +271,8 @@ pub struct OwnEffects<'a>(Own<'a>);
 
 enum Own<'a> {
     Held(&'a EffectSet),
+    /// As `Lazy`, but [`OwnEffects::get`] reads the sources and builds nothing.
+    Sources { rules: &'a EffectRules, details: Option<&'a super::details::CharacterDetails>, built: std::cell::OnceCell<EffectSet> },
     Lazy { rules: &'a EffectRules, details: Option<&'a super::details::CharacterDetails>, built: std::cell::OnceCell<EffectSet> },
 }
 
@@ -285,12 +287,31 @@ impl<'a> OwnEffects<'a> {
         Self(Own::Lazy { rules: &model.rules.effects, details: model.world.character_details.get(&c), built: std::cell::OnceCell::new() })
     }
 
+    /// Character `c`'s set for a caller that reads single bonuses ([`Effects::faction_bonus`]):
+    /// [`Self::get`] and [`Self::get_int`] build no set.
+    pub(super) fn sources(model: &'a CampaignModel, c: CharacterId) -> Self {
+        Self(Own::Sources { rules: &model.rules.effects, details: model.world.character_details.get(&c), built: std::cell::OnceCell::new() })
+    }
+
+    /// A basic bonus, the value of [`EffectSet::get`] on the set (the same sources in the same order).
+    pub fn get(&self, bonus: &str) -> f32 {
+        match &self.0 {
+            Own::Sources { rules, details, .. } => details.map_or(0.0, |d| character_sources(rules, d).fold(0.0, |v, s| v + s.get(bonus))),
+            _ => (**self).get(bonus),
+        }
+    }
+
+    /// [`Self::get`] in the int form ([`int_bonus`]).
+    pub fn get_int(&self, bonus: &str) -> i32 {
+        int_bonus(self.get(bonus))
+    }
+
     /// Whether the set exists already (held, or built by a read).
     #[cfg(test)]
     pub(crate) fn is_built(&self) -> bool {
         match &self.0 {
             Own::Held(_) => true,
-            Own::Lazy { built, .. } => built.get().is_some(),
+            Own::Sources { built, .. } | Own::Lazy { built, .. } => built.get().is_some(),
         }
     }
 }
@@ -301,7 +322,7 @@ impl std::ops::Deref for OwnEffects<'_> {
     fn deref(&self) -> &EffectSet {
         match &self.0 {
             Own::Held(set) => set,
-            Own::Lazy { rules, details, built } => built.get_or_init(|| character_set(rules, *details)),
+            Own::Sources { rules, details, built } | Own::Lazy { rules, details, built } => built.get_or_init(|| character_set(rules, *details)),
         }
     }
 }
@@ -509,8 +530,8 @@ pub struct EffectRules {
     pub ancillary_ability: BTreeMap<String, Vec<(String, i32)>>,
     /// `ancillary_to_effects`.
     ancillary: BTreeMap<String, EffectSet>,
-    /// (post, level 0..9) → effects.
-    ministerial: BTreeMap<(String, i32), EffectSet>,
+    /// Post → level 0..9 → effects (nested, so a read looks the post up by `&str`).
+    ministerial: BTreeMap<String, BTreeMap<i32, EffectSet>>,
     /// (government type, value) → level modifier (`ministerial_effectiveness_modifiers`).
     pub ministerial_effectiveness: BTreeMap<(String, i32), i32>,
     /// (difficulty −2..2, human list) → effects.
@@ -544,11 +565,16 @@ compiled_sets! {
     building_factionwide, insert_building_factionwide, String;
     government, insert_government, String;
     ancillary, insert_ancillary, String;
-    ministerial, insert_ministerial, (String, i32);
     difficulty, insert_difficulty, (i32, bool);
 }
 
 impl EffectRules {
+    /// Compiles `rows` (DB effect key, value) through the mapping into the set of (post, level).
+    pub fn insert_ministerial<'a>(&mut self, (post, level): (String, i32), rows: impl IntoIterator<Item = (&'a str, f32)>) {
+        let set = self.compile(rows);
+        self.ministerial.entry(post).or_default().insert(level, set);
+    }
+
     /// Effect rules on `mapping` (DB effect key → bonus keys, the `effect_bonus_value_*_junction`
     /// rows), with no compiled sets yet. The mapping is fixed for the life of the rules: every set is
     /// compiled through it when inserted (the `insert_*` methods, [`Self::set_tax_bundle`]), so all agree.
@@ -694,7 +720,7 @@ impl Effects {
         }
         // Factions.
         for id in w.factions.keys() {
-            let s = faction_set(model, *id, EffectSet::default(), |c|fx.character.get(&c).cloned().unwrap_or_default(), |r| fx.region_factionwide[&r].clone());
+            let s = faction_set(model, *id, EffectSet::default(), |c| fx.character.get(&c).map_or_else(|| OwnEffects::of(model, c), OwnEffects::held), |r| fx.region_factionwide[&r].clone());
             fx.faction.insert(*id, s);
         }
         fx
@@ -753,19 +779,15 @@ impl Effects {
     /// faction, region and character: for callers that need one faction's effects often (public
     /// order per region).
     pub fn faction_sum(model: &CampaignModel, f: FactionId) -> EffectSet {
-        let rules = &model.rules.effects;
-        let w = &model.world;
-        faction_set(model, f, EffectSet::default(), |c| character_set(rules, w.character_details.get(&c)), |r| region_wide_part(model, r, EffectSet::default()))
+        faction_set(model, f, EffectSet::default(), |c| OwnEffects::of(model, c), |r| region_wide_part(model, r, EffectSet::default()))
     }
 
     /// One basic bonus of a faction's sum: `faction_sum(model, f).get(bonus)`, the same value (the
-    /// sources are read in the same order), without building the sum. Only the post holders' own sets
-    /// are built, as the minister level's rank reads them.
+    /// sources are read in the same order), without building the sum or a post holder's own set
+    /// (unless the rank rule reads more of it than single bonuses).
     pub fn faction_bonus(model: &CampaignModel, f: FactionId, bonus: &str) -> f32 {
-        let rules = &model.rules.effects;
-        let w = &model.world;
         let one = || OneBasic { bonus, value: 0.0 };
-        faction_set(model, f, one(), |c| character_set(rules, w.character_details.get(&c)), |r| region_wide_part(model, r, one())).value
+        faction_set(model, f, one(), |c| OwnEffects::sources(model, c), |r| region_wide_part(model, r, one())).value
     }
 
     /// A faction's basic bonus (faction +0x6FC).
@@ -982,13 +1004,16 @@ pub fn region_trait_rows(rules: &EffectRules, region: &super::world::Region) -> 
 fn character_set(rules: &EffectRules, d: Option<&super::details::CharacterDetails>) -> EffectSet {
     let mut s = EffectSet::default();
     let Some(d) = d else { return s };
-    merge_trait_sets(rules, &d.traits, &mut s);
-    for a in &d.ancillaries {
-        if let Some(set) = rules.ancillary.get(a) {
-            s.merge(set);
-        }
+    for set in character_sources(rules, d) {
+        s.merge(set);
     }
     s
+}
+
+/// The sets a character's own set sums, in order: his held trait levels', then his ancillaries'.
+fn character_sources<'a>(rules: &'a EffectRules, d: &'a super::details::CharacterDetails) -> impl Iterator<Item = &'a EffectSet> + 'a {
+    let traits = held_levels(rules, &d.traits).filter_map(|level| rules.trait_level_set(level));
+    traits.chain(d.ancillaries.iter().filter_map(|a| rules.ancillary.get(a)))
 }
 
 /// Where a sum's sources go: the whole [`EffectSet`], or one bonus's value ([`OneBasic`]). Both add
@@ -998,6 +1023,8 @@ trait EffectSink {
     fn merge(&mut self, set: &EffectSet);
     /// Adds a part summed apart first (a region's faction-wide set), as a merge of its built set.
     fn merge_part(&mut self, part: Self);
+    /// Adds a character's own set, as a merge of it.
+    fn merge_own(&mut self, own: &OwnEffects<'_>);
     /// Adds saved entries in order ([`saved_set`] into an empty set).
     fn add_saved(&mut self, entries: &[SavedBonus]);
 }
@@ -1009,6 +1036,10 @@ impl EffectSink for EffectSet {
 
     fn merge_part(&mut self, part: Self) {
         EffectSet::merge(self, &part);
+    }
+
+    fn merge_own(&mut self, own: &OwnEffects<'_>) {
+        EffectSet::merge(self, own);
     }
 
     fn add_saved(&mut self, entries: &[SavedBonus]) {
@@ -1033,6 +1064,10 @@ impl EffectSink for OneBasic<'_> {
         self.value += part.value;
     }
 
+    fn merge_own(&mut self, own: &OwnEffects<'_>) {
+        self.value += own.get(self.bonus);
+    }
+
     fn add_saved(&mut self, entries: &[SavedBonus]) {
         for e in entries.iter().filter(|e| e.basic_name() == Some(self.bonus)) {
             self.value += e.value;
@@ -1055,11 +1090,11 @@ fn region_wide_part<S: EffectSink>(model: &CampaignModel, r: RegionId, mut part:
 /// A faction's sum (faction +0x6FC) added to the empty `s`: the saved base + difficulty set, its
 /// regions' faction-wide building effects, researched technologies, the government type, and each
 /// minister's post set and own set.
-fn faction_set<S: EffectSink>(
+fn faction_set<'c, S: EffectSink>(
     model: &CampaignModel,
     id: FactionId,
     mut s: S,
-    character: impl Fn(super::ids::CharacterId) -> EffectSet,
+    character: impl Fn(super::ids::CharacterId) -> OwnEffects<'c>,
     region_wide: impl Fn(RegionId) -> S,
 ) -> S {
     let rules = &model.rules.effects;
@@ -1094,12 +1129,12 @@ fn faction_set<S: EffectSink>(
             let ch = character(holder);
             // His rank through the seam, without the faction's terms (this is the faction's set being built): the
             // stored main attribute already holds his trait and ancillary attribute effects.
-            let rank = (model.rules.seams.character_rank.rule())(model, holder, &OwnEffects::held(&ch), false);
+            let rank = (model.rules.seams.character_rank.rule())(model, holder, &ch, false);
             let level = minister_level(rules, &f.government_key, rank);
-            if let Some(set) = rules.ministerial.get(&(post.key.clone(), level)) {
+            if let Some(set) = rules.ministerial.get(post.key.as_str()).and_then(|levels| levels.get(&level)) {
                 s.merge(set);
             }
-            s.merge(&ch);
+            s.merge_own(&ch);
         }
     }
     s
