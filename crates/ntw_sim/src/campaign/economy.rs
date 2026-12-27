@@ -1578,7 +1578,7 @@ pub fn hypothetical_order_attitude(model: &CampaignModel, reg: &Region, faction:
 /// where the rebels take their risen army's government, are [`region_government_classes`].
 pub fn government_classes(model: &CampaignModel, faction: FactionId) -> (String, String) {
     model.world.factions.get(&faction).map_or_else(default_classes, |f| {
-        government_type_classes(model, &f.government_key, model.is_rebel_faction(faction))
+        government_type_classes(model, &f.government_key, f.key.is_empty())
     })
 }
 
