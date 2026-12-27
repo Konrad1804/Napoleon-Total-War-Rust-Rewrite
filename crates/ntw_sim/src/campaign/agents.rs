@@ -8,7 +8,8 @@
 //! - The roll (`0x00920B70`): one 0..=100 draw on the campaign RNG against the chance; the outcome
 //!   ([`Outcome`], `0x00920C60`) also uses the agent's skill in the action's attribute.
 
-use super::effects::{Effects, OwnEffects};
+use super::effects::{int_bonus, Effects, OwnEffects};
+use super::seams::BonusRead;
 use super::commands::CommandError;
 use super::events::CampaignEvent;
 use super::ids::{CharacterId, FactionId, ForceId, RegionId};
@@ -104,9 +105,10 @@ pub fn main_attribute(rules: &super::rules::CampaignRules, kind: CharacterKind) 
 
 /// A character's rank, his command stars (`0x00A198D0`): the rule behind the
 /// [`super::seams::CHARACTER_RANK`] seam ([`rank_original`] in the original game), called with his own
-/// effect set (built only if the rule reads it, [`OwnEffects::of`]) and with the faction's terms included.
+/// bonuses (read one at a time, [`OwnEffects::of`]) and with the faction's terms included.
 pub fn rank(model: &CampaignModel, c: CharacterId) -> i32 {
-    (model.rules.seams.character_rank.rule())(model, c, &OwnEffects::of(model, c), true)
+    let own = OwnEffects::of(model, c);
+    (model.rules.seams.character_rank.rule())(model, c, &|bonus| own.get(bonus), true)
 }
 
 /// The original's rank (`0x00A198D0`, CONFIRMED listing): the level of his type's main attribute
@@ -140,7 +142,7 @@ pub fn rank(model: &CampaignModel, c: CharacterId) -> i32 {
 /// the rank or the stored attribute levels: the exe only loads and checks them (vanilla's effect
 /// tables are empty) and no rule or screen reads them. The situations above are GetCharacterRank's
 /// own effect bonuses (CHARACTERS_FIDELITY §17, CONFIRMED).
-pub fn rank_original(model: &CampaignModel, c: CharacterId, own: &OwnEffects<'_>, faction: bool) -> i32 {
+pub fn rank_original(model: &CampaignModel, c: CharacterId, own: &BonusRead<'_>, faction: bool) -> i32 {
     let Some(ch) = model.world.characters.get(&c) else { return -1 };
     let main = main_attribute(&model.rules, ch.kind);
     let (lo, hi) = model.rules.characters.rank_limits;
@@ -159,22 +161,22 @@ pub fn rank_original(model: &CampaignModel, c: CharacterId, own: &OwnEffects<'_>
     }
     match main {
         "zeal" if model.rules.features.faction_zeal => {
-            bonus += own.get_int("zeal_europe");
+            bonus += int_bonus(own("zeal_europe"));
             if faction {
-                bonus += super::effects::int_bonus(Effects::faction_bonus(model, ch.faction, "zeal_europe"));
+                bonus += int_bonus(Effects::faction_bonus(model, ch.faction, "zeal_europe"));
             }
         }
         "command_land" => {
             if let Some(f) = force(false) {
                 let n = f.units.len();
                 if counts(f, &[2]) >= (2 * n).div_ceil(3) {
-                    bonus += own.get_int("command_land_infantry");
+                    bonus += int_bonus(own("command_land_infantry"));
                 }
                 if counts(f, &[0, 4, 5]) >= n.div_ceil(3) {
-                    bonus += own.get_int("command_land_cavalry");
+                    bonus += int_bonus(own("command_land_cavalry"));
                 }
                 if counts(f, &[1]) >= n.div_ceil(3) {
-                    bonus += own.get_int("command_land_artillery");
+                    bonus += int_bonus(own("command_land_artillery"));
                 }
             }
         }
@@ -182,19 +184,19 @@ pub fn rank_original(model: &CampaignModel, c: CharacterId, own: &OwnEffects<'_>
             if let Some(f) = force(true) {
                 let n = f.units.len();
                 if counts(f, &[7]) >= (2 * n).div_ceil(3) {
-                    bonus += own.get_int("command_naval_frigates");
+                    bonus += int_bonus(own("command_naval_frigates"));
                 }
                 if counts(f, &[6]) >= (2 * n).div_ceil(3) {
-                    bonus += own.get_int("command_naval_ships_of_the_line");
+                    bonus += int_bonus(own("command_naval_ships_of_the_line"));
                 }
             }
         }
         "management" => {
             bonus += match model.held_post(c).map(|p| p.key.as_str()) {
-                Some("army") => own.get_int("management_army"),
-                Some("navy") => own.get_int("management_navy"),
-                Some("finance") => own.get_int("management_finance"),
-                Some("justice") => own.get_int("management_justice"),
+                Some("army") => int_bonus(own("management_army")),
+                Some("navy") => int_bonus(own("management_navy")),
+                Some("finance") => int_bonus(own("management_finance")),
+                Some("justice") => int_bonus(own("management_justice")),
                 _ => 0,
             };
         }
@@ -222,7 +224,7 @@ pub fn rank_original(model: &CampaignModel, c: CharacterId, own: &OwnEffects<'_>
 ///   defender, [`CampaignModel::battle_sides`]), unless it is the rebels (no faction record, +0x514
 ///   null): each of [`super::features::CampaignFeatures::enemy_rank_bonuses`] it matches, by key or by
 ///   culture ([`super::characters::CharacterRules::culture`]).
-pub fn pending_battle_bonus(model: &CampaignModel, c: CharacterId, own: &OwnEffects<'_>, faction: bool) -> i32 {
+pub fn pending_battle_bonus(model: &CampaignModel, c: CharacterId, own: &BonusRead<'_>, faction: bool) -> i32 {
     let Some(battle) = model.pending_battle.as_ref() else { return 0 };
     let commands = |f: &ForceId| model.world.forces.get(f).is_some_and(|f| f.commander == Some(c));
     let attacker = if commands(&battle.attacker) {
@@ -236,14 +238,14 @@ pub fn pending_battle_bonus(model: &CampaignModel, c: CharacterId, own: &OwnEffe
     let mut bonus = match (model.battle_type(battle), attacker) {
         (T::LandNormal | T::LandBridge | T::SettlementUnfortified | T::TownNormal, true) => {
             let from_faction = model.world.characters.get(&c).filter(|_| faction);
-            own.get_int("land_command_attack") + from_faction.map_or(0, |ch| super::effects::int_bonus(Effects::faction_bonus(model, ch.faction, "land_command_attack")))
+            int_bonus(own("land_command_attack")) + from_faction.map_or(0, |ch| int_bonus(Effects::faction_bonus(model, ch.faction, "land_command_attack")))
         }
-        (T::LandNormal | T::LandBridge | T::SettlementUnfortified | T::TownNormal, false) => own.get_int("land_command_defence"),
-        (T::NavalNormal | T::NavalBlockade, true) => own.get_int("sea_command_attack"),
-        (T::NavalNormal | T::NavalBlockade, false) => own.get_int("sea_command_defence"),
-        (T::LandAmbush, true) => own.get_int("land_command_ambush"),
-        (T::FortStandard | T::SettlementStandard, true) => own.get_int("land_command_siege_attack"),
-        (T::FortStandard | T::SettlementStandard, false) => own.get_int("land_command_siege_defence"),
+        (T::LandNormal | T::LandBridge | T::SettlementUnfortified | T::TownNormal, false) => int_bonus(own("land_command_defence")),
+        (T::NavalNormal | T::NavalBlockade, true) => int_bonus(own("sea_command_attack")),
+        (T::NavalNormal | T::NavalBlockade, false) => int_bonus(own("sea_command_defence")),
+        (T::LandAmbush, true) => int_bonus(own("land_command_ambush")),
+        (T::FortStandard | T::SettlementStandard, true) => int_bonus(own("land_command_siege_attack")),
+        (T::FortStandard | T::SettlementStandard, false) => int_bonus(own("land_command_siege_defence")),
         _ => 0,
     };
     let (attacking, defending) = model.battle_sides(battle);
@@ -253,7 +255,7 @@ pub fn pending_battle_bonus(model: &CampaignModel, c: CharacterId, own: &OwnEffe
     {
         let culture = model.rules.characters.culture(key);
         for b in model.rules.features.enemy_rank_bonuses.iter().filter(|b| b.enemy.matches(key, culture)) {
-            bonus += own.get_int(&b.bonus);
+            bonus += int_bonus(own(&b.bonus));
         }
     }
     bonus

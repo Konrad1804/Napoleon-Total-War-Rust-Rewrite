@@ -44,7 +44,7 @@ pub(super) fn character_details(lua: &Lua, inner: &Inner, ui: &CampaignUi, c: Ch
     // IsGuerilla (CONFIRMED name; Agents.lua's buttons read it): INFERRED from the character type
     // `guerilla` (the spa start's guerillas).
     t.set("IsGuerilla", ch.kind == CharacterKind::Guerilla)?;
-    let naval = matches!(ch.kind, CharacterKind::Admiral | CharacterKind::Captain);
+    let naval = ch.kind.is_naval();
     t.set("IsNaval", naval)?;
     t.set("CommanderType", if naval { 2 } else { 0 })?;
     // ShowAsCharacter / CommandedUnit / Soldiers (own Ghidra copy, 2026-10-07; CONFIRMED in
@@ -57,7 +57,7 @@ pub(super) fn character_details(lua: &Lua, inner: &Inner, ui: &CampaignUi, c: Ch
     // model, `ntw_sim::campaign::portraits`).
     let force = m.force_of(c).and_then(|f| m.world.forces.get(&f));
     let commanded = force.filter(|f| f.commander == Some(c) && !f.units.is_empty());
-    let show_as_character = commanded.is_none() || matches!(ch.kind, CharacterKind::General | CharacterKind::Admiral);
+    let show_as_character = commanded.is_none() || ch.kind.is_commander();
     t.set("ShowAsCharacter", show_as_character)?;
     if let Some(f) = &force {
         t.set("Soldiers", f.units.iter().map(|u| u.men).sum::<u32>())?;

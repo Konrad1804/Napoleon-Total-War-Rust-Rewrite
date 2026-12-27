@@ -51,7 +51,6 @@ use super::commerce_raid::OwnedRoute;
 use super::director::DirectorState;
 use super::events::CampaignEvent;
 use super::expulsion::ExpelledForce;
-use super::effects::OwnEffects;
 use super::ids::{CharacterId, FactionId, ForceId, RegionId};
 use super::mod_state::ModWrites;
 use super::outcome::{CampaignOutcome, OutcomeMovie, VictoryState};
@@ -208,13 +207,15 @@ pub type SiegeWallDamage = dyn Fn(&mut CampaignModel, ForceId, RegionId, &mut Mo
 /// ([`CampaignModel::can_assault_now`]). The original's is [`super::siege::siege_assault_allowed`]. A query:
 /// it changes no state.
 pub type SiegeAssaultAllowed = dyn Fn(&CampaignModel, ForceId, RegionId) -> bool + Send + Sync;
-/// A character's rank, his command stars: given the model, the character, his own effect set (traits and
-/// ancillaries; [`OwnEffects`] reads as the set and builds it only when read) and whether to include his
-/// faction's effects (false when the faction's own set asks, for its
-/// ministers' levels), the rank. Every reader calls it: agent actions, hiring costs, the ministerial levels,
+/// The summed value of a basic bonus by name (0 when absent) in one character's own effects, his traits
+/// by level and ancillaries. Each call reads the sources; no effect set is built.
+pub type BonusRead<'a> = dyn Fn(&str) -> f32 + 'a;
+/// A character's rank, his command stars: given the model, the character, a read of his own bonuses
+/// ([`BonusRead`]) and whether to include his faction's effects (false when the faction's own set asks,
+/// for its ministers' levels), the rank. Every reader calls it: agent actions, hiring costs, the ministerial levels,
 /// conversion and the character panel. The original's is [`super::agents::rank_original`]. A query: it changes
 /// no state.
-pub type CharacterRank = dyn Fn(&CampaignModel, CharacterId, &OwnEffects<'_>, bool) -> i32 + Send + Sync;
+pub type CharacterRank = dyn Fn(&CampaignModel, CharacterId, &BonusRead<'_>, bool) -> i32 + Send + Sync;
 /// An AI faction's choice after it takes a settlement by force: given the model (it may change state: the
 /// RNG), the capture preview (the region, the capturer and the options the screen would show) and the
 /// settlement's owner before the capture, loot, occupy or liberate; the model then applies the choice

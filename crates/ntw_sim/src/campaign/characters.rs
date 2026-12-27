@@ -987,7 +987,7 @@ impl CampaignModel {
         let region = super::economy::region_of(self, &ch).map(|r| r.owner);
         let enemy = region.is_some_and(|o| o != ch.faction && self.world.stance(ch.faction, o) == super::world::Stance::War);
         let home = region == Some(ch.faction);
-        let naval = matches!(ch.kind, super::world::CharacterKind::Admiral | super::world::CharacterKind::Captain)
+        let naval = ch.kind.is_naval()
             || self.force_of(c).and_then(|f| self.world.forces.get(&f)).is_some_and(|f| f.is_navy);
         let in_port = self.port_at(ch.position).is_some();
         let acted = ch.movement_points != ch.max_movement_points || self.world.agents_acted.contains(&c);

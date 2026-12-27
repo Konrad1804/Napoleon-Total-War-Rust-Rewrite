@@ -1170,7 +1170,7 @@ impl CampaignModel {
     pub(crate) fn plan_path_with(&self, character: CharacterId, to: (Fixed20, Fixed20), target: bool) -> Option<PlannedMove> {
         let ch = self.world.characters.get(&character)?;
         let navy = self.force_of(character).and_then(|f| self.world.forces.get(&f)).is_some_and(|f| f.is_navy)
-            || matches!(ch.kind, super::CharacterKind::Admiral | super::CharacterKind::Captain);
+            || ch.kind.is_naval();
         // An army aboard a navy: the transport path; a navy into a port: the port node
         // (`super::embark`, CONFIRMED rules).
         if let Some(f) = self.force_of(character)

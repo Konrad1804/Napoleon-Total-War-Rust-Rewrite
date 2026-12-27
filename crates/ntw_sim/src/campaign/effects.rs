@@ -262,17 +262,14 @@ impl<'a> ForceEffects<'a> {
     }
 }
 
-/// A character's own effect set (traits by level + ancillaries, character +0x48C) as the rank rule
-/// is given it ([`super::seams::CharacterRank`]); it reads as the [`EffectSet`]. Either the set its
-/// caller already holds, or one built on the first read: the rank is asked for on every display and
-/// AI query, and a rank that reads no bonus of the set (an agent's, a general's without a force)
-/// then builds none.
+/// A character's own effect set (traits by level + ancillaries, character +0x48C) as the rank rule's
+/// caller holds it; it dereferences to the [`EffectSet`]. Either the set its caller already holds, or
+/// one built only when the whole set is needed: the rank is asked for on every display and AI query,
+/// and reads single bonuses ([`Self::get`], the seam's [`super::seams::BonusRead`]), which build none.
 pub struct OwnEffects<'a>(Own<'a>);
 
 enum Own<'a> {
     Held(&'a EffectSet),
-    /// As `Lazy`, but [`OwnEffects::get`] reads the sources and builds nothing.
-    Sources { rules: &'a EffectRules, details: Option<&'a super::details::CharacterDetails>, built: std::cell::OnceCell<EffectSet> },
     Lazy { rules: &'a EffectRules, details: Option<&'a super::details::CharacterDetails>, built: std::cell::OnceCell<EffectSet> },
 }
 
@@ -282,28 +279,18 @@ impl<'a> OwnEffects<'a> {
         Self(Own::Held(set))
     }
 
-    /// Character `c`'s set ([`Effects::character_effects`]), built on the first read.
+    /// Character `c`'s set ([`Effects::character_effects`]), built on the first read of the whole set;
+    /// [`Self::get`] builds none.
     pub fn of(model: &'a CampaignModel, c: CharacterId) -> Self {
         Self(Own::Lazy { rules: &model.rules.effects, details: model.world.character_details.get(&c), built: std::cell::OnceCell::new() })
-    }
-
-    /// Character `c`'s set for a caller that reads single bonuses ([`Effects::faction_bonus`]):
-    /// [`Self::get`] and [`Self::get_int`] build no set.
-    pub(super) fn sources(model: &'a CampaignModel, c: CharacterId) -> Self {
-        Self(Own::Sources { rules: &model.rules.effects, details: model.world.character_details.get(&c), built: std::cell::OnceCell::new() })
     }
 
     /// A basic bonus, the value of [`EffectSet::get`] on the set (the same sources in the same order).
     pub fn get(&self, bonus: &str) -> f32 {
         match &self.0 {
-            Own::Sources { rules, details, .. } => details.map_or(0.0, |d| character_sources(rules, d).fold(0.0, |v, s| v + s.get(bonus))),
+            Own::Lazy { rules, details, built } if built.get().is_none() => details.map_or(0.0, |d| character_sources(rules, d).fold(0.0, |v, s| v + s.get(bonus))),
             _ => (**self).get(bonus),
         }
-    }
-
-    /// [`Self::get`] in the int form ([`int_bonus`]).
-    pub fn get_int(&self, bonus: &str) -> i32 {
-        int_bonus(self.get(bonus))
     }
 
     /// Whether the set exists already (held, or built by a read).
@@ -311,7 +298,7 @@ impl<'a> OwnEffects<'a> {
     pub(crate) fn is_built(&self) -> bool {
         match &self.0 {
             Own::Held(_) => true,
-            Own::Sources { built, .. } | Own::Lazy { built, .. } => built.get().is_some(),
+            Own::Lazy { built, .. } => built.get().is_some(),
         }
     }
 }
@@ -322,7 +309,7 @@ impl std::ops::Deref for OwnEffects<'_> {
     fn deref(&self) -> &EffectSet {
         match &self.0 {
             Own::Held(set) => set,
-            Own::Sources { rules, details, built } | Own::Lazy { rules, details, built } => built.get_or_init(|| character_set(rules, *details)),
+            Own::Lazy { rules, details, built } => built.get_or_init(|| character_set(rules, *details)),
         }
     }
 }
@@ -787,7 +774,7 @@ impl Effects {
     /// (unless the rank rule reads more of it than single bonuses).
     pub fn faction_bonus(model: &CampaignModel, f: FactionId, bonus: &str) -> f32 {
         let one = || OneBasic { bonus, value: 0.0 };
-        faction_set(model, f, one(), |c| OwnEffects::sources(model, c), |r| region_wide_part(model, r, one())).value
+        faction_set(model, f, one(), |c| OwnEffects::of(model, c), |r| region_wide_part(model, r, one())).value
     }
 
     /// A faction's basic bonus (faction +0x6FC).
@@ -1129,7 +1116,7 @@ fn faction_set<'c, S: EffectSink>(
             let ch = character(holder);
             // His rank through the seam, without the faction's terms (this is the faction's set being built): the
             // stored main attribute already holds his trait and ancillary attribute effects.
-            let rank = (model.rules.seams.character_rank.rule())(model, holder, &ch, false);
+            let rank = (model.rules.seams.character_rank.rule())(model, holder, &|bonus| ch.get(bonus), false);
             let level = minister_level(rules, &f.government_key, rank);
             if let Some(set) = rules.ministerial.get(post.key.as_str()).and_then(|levels| levels.get(&level)) {
                 s.merge(set);
