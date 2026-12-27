@@ -1231,6 +1231,9 @@ pub fn apply_orders(model: &mut CampaignModel, orders: &[AiOrder]) -> usize {
 /// Like [`apply_orders`], collecting every event the commands caused and every order the model refused
 /// with its error (the driver reports them, [`driver::AiTurnReport::rejected`], and the app logs each kind once).
 ///
+/// If an order starts a battle that then fails to autoresolve, the faction's remaining orders are dropped
+/// quietly too (the battle stays pending, and the autoresolve is not retried after each one).
+///
 /// Once the campaign is over (`TurnState::campaign_over`, e.g. an order took a human faction's last region,
 /// `0x008AB6C0` → `0x008C30A0`) the remaining orders are dropped quietly: neither applied nor rejected, as
 /// nobody may act then (`CampaignModel::end_campaign`). CONFIRMED (CAMPAIGN_FIDELITY.md "Campaign over"):
@@ -1267,21 +1270,31 @@ pub fn apply_orders_with_events(
             }
             Err(e) => rejected.push((order.clone(), e)),
         }
-        autoresolve_pending(model, events);
+        if !autoresolve_pending(model, events) {
+            // The battle stays pending, so the model would refuse every later order with `BattlePending`.
+            // Stop here instead of retrying the autoresolve after each one.
+            break;
+        }
     }
     accepted
 }
 
 /// Autoresolves the pending battle, if any: one an order started (above), or one already pending when
-/// the faction's turn came (`driver::play_faction`, before it plans).
-fn autoresolve_pending(model: &mut CampaignModel, events: &mut Vec<CampaignEvent>) {
+/// the faction's turn came (`driver::play_faction`, before it plans). Returns `false` only when the
+/// autoresolve failed (the warning is logged once); the battle then stays pending.
+fn autoresolve_pending(model: &mut CampaignModel, events: &mut Vec<CampaignEvent>) -> bool {
     if model.pending_battle.is_none() {
-        return;
+        return true;
     }
     match model.apply(CampaignCommand::Autoresolve) {
-        Ok(ev) => events.extend(ev),
-        // The model then refuses the faction's orders with `BattlePending`, each reported as rejected.
-        Err(e) => log::warn!("AI driver: the pending battle could not be autoresolved: {e:?}"),
+        Ok(ev) => {
+            events.extend(ev);
+            true
+        }
+        Err(e) => {
+            log::warn!("AI driver: the pending battle could not be autoresolved: {e:?}");
+            false
+        }
     }
 }
 
