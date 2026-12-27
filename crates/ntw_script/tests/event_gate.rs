@@ -303,6 +303,20 @@ fn an_entry_that_is_not_a_function_is_reported_and_passed_over() {
     assert!(h.state().log.iter().any(|l| l.contains("handler 1 is not a function")));
 }
 
+/// A handler list that cannot be read at all is reported and also written to the game log as a
+/// `SCRIPT ERROR`, as a handler's own error is.
+#[test]
+fn an_unreadable_handler_list_is_reported_and_logged() {
+    let src = ScriptSource::empty().with_memory_file("events.lua", EVENTS).with_memory_file("test.lua", SCRIPT);
+    let h = host(src);
+    h.exec("events = nil; package = nil").unwrap();
+    let r = h.fire("FactionTurnStart", ScriptContext::for_faction("france"));
+    assert_eq!(r.handlers, 0);
+    assert_eq!(r.errors.len(), 1);
+    assert!(r.errors[0].starts_with("FactionTurnStart: "), "{:?}", r.errors);
+    assert!(h.state().log.iter().any(|l| l.contains("SCRIPT ERROR FactionTurnStart")));
+}
+
 /// The dispatcher `0x00E142B0` takes the list's length once and reads each entry when its turn
 /// comes: a handler that replaces a later entry changes what runs this time; one it appends waits
 /// for the next post.

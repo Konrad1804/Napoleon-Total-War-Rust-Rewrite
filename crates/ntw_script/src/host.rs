@@ -592,14 +592,18 @@ fn fire_in(lua: &Lua, state: &Shared, gate: &EventGate, name: &str, ctx: ScriptC
         },
         Ok(None) => return report,
         Err(e) => {
-            report.errors.push(format!("{name}: {e}"));
+            let msg = format!("{name}: {e}");
+            game::log(state, format!("SCRIPT ERROR {msg}"));
+            report.errors.push(msg);
             return report;
         }
     };
     let ud = match lua.create_userdata(ctx) {
         Ok(ud) => ud,
         Err(e) => {
-            report.errors.push(format!("{name}: {e}"));
+            let msg = format!("{name}: {e}");
+            game::log(state, format!("SCRIPT ERROR {msg}"));
+            report.errors.push(msg);
             return report;
         }
     };
