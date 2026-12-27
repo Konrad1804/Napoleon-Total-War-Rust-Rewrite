@@ -358,7 +358,7 @@ fn bdi_pool_builds_the_goal_tree() {
     let austria = faction(&f.model, "austria");
     let mut rng = ntw_sim::rng::CaRng::new(12345);
     let (orders, pool) = ntw_ai::campaign::take_turn_with_plan(&w, &f.data, &ctx, austria, &mut rng);
-    let groups = w.region_groups(austria);
+    let groups: Vec<_> = w.region_groups.owned_by(austria).collect();
     eprintln!("austria: {} groups {:?}, {} components, {} orders", groups.len(), groups.iter().map(|g| g.len()).collect::<Vec<_>>(), pool.len(), orders.len());
     // One component per junction row of its manager (nap_eur_full), except WAR_AND_PEACE and
     // DIPLOMACY_MANAGER (CONFIRMED: they build nothing).

@@ -8,6 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use ntw_sim::campaign::rules::TaxClass;
 use ntw_sim::campaign::commands::UnitTypeCounts;
 use ntw_sim::campaign::details::DIPLOMACY_OPTIONS;
+use ntw_sim::campaign::region_groups::RegionGroups;
+use ntw_sim::campaign::region_value::Composite;
 use ntw_sim::campaign::{CampaignModel, CharacterId, FactionId, ForceId, RegionId, SlotRef, Stance};
 
 use super::data::{AiUnitInfo, CampaignAiData};
@@ -17,7 +19,7 @@ pub const THREAT_RADIUS: f64 = 25.0;
 /// PROVISIONAL: armies this close to a settlement count as its defenders.
 pub const GARRISON_RADIUS: f64 = 5.0;
 /// PROVISIONAL: a faction's neighbours are the owners of the nearest this-many other settlements
-/// of each of its regions (no region adjacency on `main` yet).
+/// of each of its regions (only [`AiWorld::neighbour_factions`]; not the model's region links).
 pub const NEIGHBOURS_PER_REGION: usize = 4;
 
 /// A faction.
@@ -218,6 +220,8 @@ pub struct AiWorld {
     /// The technologies the model knows (`technologies` rows), for the RESEARCH_TECHNOLOGY
     /// behaviour. `None` when the snapshot was built without the model's rules.
     pub technologies: Option<BTreeMap<String, AiTech>>,
+    /// The model's region groups ([`CampaignModel::region_groups`]) of the owners at the snapshot.
+    pub region_groups: RegionGroups,
 }
 
 /// Distance between two map points.
@@ -254,6 +258,7 @@ impl AiWorld {
     pub fn from_model_for(m: &CampaignModel, faction: Option<FactionId>) -> Self {
         let w = &m.world;
         let mut out = AiWorld { move_cost_per_unit: m.rules.road_cost(0), max_units_per_army: m.max_units(false), ..Default::default() };
+        out.region_groups = m.region_groups();
         let has_rules = !m.rules.buildings.is_empty() || !m.rules.units.is_empty();
         // The effect sums, once for the whole snapshot.
         let fx = has_rules.then(|| ntw_sim::campaign::effects::Effects::compute(m));
@@ -454,57 +459,22 @@ impl AiWorld {
         self.armies.values().filter(|a| a.faction == f && !a.is_navy).map(|a| self.army_strength(a, data)).sum()
     }
 
-    /// The [`NEIGHBOURS_PER_REGION`] nearest other settlements of region `r` (PROVISIONAL
-    /// adjacency; ties by region id).
-    pub fn nearest_regions(&self, r: RegionId) -> Vec<RegionId> {
-        let Some(me) = self.regions.get(&r) else { return Vec::new() };
-        let mut others: Vec<(f64, RegionId)> =
-            self.regions.values().filter(|o| o.id != r).map(|o| (dist(me.position, o.position), o.id)).collect();
-        others.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        others.into_iter().take(NEIGHBOURS_PER_REGION).map(|(_, id)| id).collect()
-    }
-
-    /// `f`'s region groups: connected blocks of its regions, two regions joined when one is among
-    /// the other's [`Self::nearest_regions`]. Each group sorted by region id, groups by their
-    /// first region. PROVISIONAL stand-in: the exe's groups are the CAI region groups, the belief 0x51
-    /// groups (change state on the region's belief 0x52, whose LOST / SPLIT / MERGED states the
-    /// composite value analyser reads), joined across the CAI boundaries on one land mass and ported
-    /// in `ntw_sim::campaign::region_groups`; this nearest-settlements adjacency is to be replaced by
-    /// them (one rule, not two). CONFIRMED that the exe's candidates are those groups: the candidate
-    /// list `0x00A88780` walks the belief list of the registry the group builder `0x00A67A90` fills
-    /// (it registers each group there through `0x00A614A0`) and keeps the entries whose owner
-    /// (`0x00A88770`, group `+0x138`) is the faction.
-    pub fn region_groups(&self, f: FactionId) -> Vec<Vec<RegionId>> {
-        let own: Vec<RegionId> = self.regions.values().filter(|r| r.owner == f).map(|r| r.id).collect();
-        let mut link: BTreeMap<RegionId, BTreeSet<RegionId>> = own.iter().map(|r| (*r, BTreeSet::new())).collect();
-        for &r in &own {
-            for o in self.nearest_regions(r) {
-                if link.contains_key(&o) {
-                    link.get_mut(&r).expect("own").insert(o);
-                    link.get_mut(&o).expect("own").insert(r);
-                }
-            }
+    /// What the composite value analyser 0x56 reads about region `r` for `faction`: the region's
+    /// group change state and size from the model's groups. INFERRED: `n` is the whole group (the
+    /// notes read it as the regions of "G's list" passing `0x00898B20`). PROVISIONAL: the
+    /// loss-likelihood counts are 0 and the capital / ×3 / +5000 tests are off.
+    pub fn region_composite(&self, r: RegionId, faction: FactionId) -> Composite {
+        Composite {
+            own_group: self.regions.get(&r).is_some_and(|x| x.owner == faction),
+            change: self.region_groups.change(r, faction),
+            group_regions: i32::try_from(self.region_groups.size(r)).unwrap_or(i32::MAX),
+            level: 0,
+            count_a: 0,
+            count_b: 0,
+            capital: false,
+            triple: false,
+            bonus: false,
         }
-        let mut seen = BTreeSet::new();
-        let mut groups = Vec::new();
-        for &start in &own {
-            if !seen.insert(start) {
-                continue;
-            }
-            let mut g = vec![start];
-            let mut i = 0;
-            while i < g.len() {
-                for &n in &link[&g[i]] {
-                    if seen.insert(n) {
-                        g.push(n);
-                    }
-                }
-                i += 1;
-            }
-            g.sort();
-            groups.push(g);
-        }
-        groups
     }
 
     /// Factions owning one of the nearest settlements of `f`'s regions (PROVISIONAL adjacency).

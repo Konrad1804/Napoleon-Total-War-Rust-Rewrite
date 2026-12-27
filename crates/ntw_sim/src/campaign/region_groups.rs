@@ -44,6 +44,7 @@ use super::region_value::GroupChange;
 use super::world::CampaignModel;
 
 /// The region groups of the current owners, built once per evaluation ([`CampaignModel::region_groups`]).
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct RegionGroups {
     /// Each game region's links to other game regions, in boundary order (seas and theatres
     /// dropped: they have no owner and another area type, so no test here ever passes on them).
@@ -58,7 +59,8 @@ pub struct RegionGroups {
 
 impl CampaignModel {
     /// The region groups of the current owners ([`RegionGroups`]). Cold path: one walk of the
-    /// regions and their links, built once per deal evaluation.
+    /// regions and their links, built once per deal evaluation
+    /// and once per AI faction snapshot.
     pub fn region_groups(&self) -> RegionGroups {
         let w = &self.world;
         let areas = super::director::areas(self);
@@ -110,6 +112,17 @@ impl CampaignModel {
 }
 
 impl RegionGroups {
+    /// The groups `faction` owns, in the order of their lowest region id (the candidates of the
+    /// exe's candidate list `0x00A88780`); each group's regions in flood order.
+    pub fn owned_by(&self, faction: FactionId) -> impl Iterator<Item = &[RegionId]> {
+        self.members.iter().map(Vec::as_slice).filter(move |g| g.first().and_then(|r| self.owner.get(r)) == Some(&faction))
+    }
+
+    /// How many regions `r`'s group has, `r` included; 0 for an unknown region.
+    pub fn size(&self, r: RegionId) -> usize {
+        self.group.get(&r).map_or(0, |&g| self.members[g].len())
+    }
+
     /// The change state of `r`'s group for `faction` (`0x00A634D0` on the belief `0x00AB6ED0`
     /// builds; see the module notes). NEW for an unknown region.
     pub fn change(&self, r: RegionId, faction: FactionId) -> GroupChange {
@@ -135,7 +148,8 @@ impl RegionGroups {
         if first.is_some() { GroupChange::Increased } else { GroupChange::New }
     }
 
-    fn links(&self, r: RegionId) -> &[RegionId] {
+    /// The game regions across `r`'s boundaries, whoever owns them.
+    pub fn links(&self, r: RegionId) -> &[RegionId] {
         self.links.get(&r).map_or(&[][..], Vec::as_slice)
     }
 
