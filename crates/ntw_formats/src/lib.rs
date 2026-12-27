@@ -21,7 +21,7 @@
 //! | [`battle_markers`] | battle-map `.markers` (prop and polygon markers) | battlefield props, clear areas |
 //! | [`campaign_map`] | `campaign_maps\<map>\` heightmap, supertexture, SPLN splines, `regions.esf` | the campaign map |
 //! | [`campaign_pathfinding`] | `pathfinding.esf` (with its value cipher), `sea_grids.esf` | campaign movement, AI sea zones |
-//! | [`open_map`] | the open campaign map format's text files (`campaigns/<name>/black_shroud.txt`) | custom campaign maps |
+//! | [`open_map`] | the open campaign map format's text files (`campaigns/<name>/black_shroud.txt`, `settlement_areas.txt`) | custom campaign maps |
 //! | [`material`] | our material descriptions (`materials/<key>.toml`), with the built-in defaults | how a mesh's textures become the renderer's inputs |
 //! | [`toml_subset`] | the part of TOML our own text formats use | the material descriptions |
 //! | [`tga`] | `.tga` images (palette, true colour, RLE) | UI art, ground-type maps, terrain masks |

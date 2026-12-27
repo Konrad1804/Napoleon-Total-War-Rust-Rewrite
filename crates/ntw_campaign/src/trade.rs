@@ -461,7 +461,22 @@ pub fn attach_map(m: &mut CampaignModel, map: &ntw_formats::campaign_map::Region
 /// position (`World::settlement_area_outlines`). A map region with an area face naming a vertex past
 /// the list is named in a third warning (the face is skipped, so a settlement on it reads as on no
 /// area).
+///
+/// An open-format map (`RegionMap::settlement_outlines` is `Some`) has no areas: each region takes
+/// the outlines listed under its key, or else [`derived_outline`] around its settlement. The derived
+/// ones, and listed names that are no region, are each reported in one warning.
 pub fn attach_settlement_areas(m: &mut CampaignModel, map: &ntw_formats::campaign_map::RegionMap) {
+    if let Some(listed) = &map.settlement_outlines {
+        let (out, derived, unknown) = open_settlement_areas(&m.world, listed);
+        if !derived.is_empty() {
+            log::warn!("map: {} regions have no settlement area outline, so one is derived around the settlement: {derived:?}", derived.len());
+        }
+        if !unknown.is_empty() {
+            log::warn!("map: settlement area outlines name no region and are ignored: {unknown:?}");
+        }
+        m.world.settlement_area_outlines = out;
+        return;
+    }
     let (out, gaps) = settlement_areas(&m.world, map);
     if !gaps.no_area.is_empty() {
         log::warn!("map: {} regions have no map area at their settlement, so an expulsion measures the way to them from the army's own position: {:?}", gaps.no_area.len(), gaps.no_area);
@@ -532,6 +547,33 @@ fn settlement_areas(w: &ntw_sim::campaign::World, map: &ntw_formats::campaign_ma
         }
     }
     (out, gaps)
+}
+
+/// An open-format map's outlines by region (see [`attach_settlement_areas`]), the keys of the regions
+/// given a derived one, and the listed names that are no region's key.
+fn open_settlement_areas<'a>(w: &ntw_sim::campaign::World, listed: &'a [(String, Vec<(f32, f32)>)]) -> (AreaOutlines, Vec<String>, Vec<&'a str>) {
+    let mut by_key: BTreeMap<&str, Vec<Vec<(f32, f32)>>> = BTreeMap::new();
+    for (key, outline) in listed {
+        by_key.entry(key).or_default().push(outline.clone());
+    }
+    let mut derived = Vec::new();
+    let mut out = BTreeMap::new();
+    for r in w.regions.values() {
+        let loops = by_key.remove(r.key.as_str()).unwrap_or_else(|| {
+            derived.push(r.key.clone());
+            vec![derived_outline((r.settlement.position.0.to_f32(), r.settlement.position.1.to_f32()))]
+        });
+        out.insert(r.id, loops);
+    }
+    (out, derived, by_key.into_keys().collect())
+}
+
+/// PROVISIONAL (ours, for open-format maps only): the outline of a settlement the map gives none for,
+/// an octagon of about 2 map units' radius around it.
+fn derived_outline((x, z): (f32, f32)) -> Vec<(f32, f32)> {
+    const R: f32 = 2.0;
+    const D: f32 = 1.5;
+    [(R, 0.0), (D, D), (0.0, R), (-D, D), (-R, 0.0), (-D, -D), (0.0, -R), (D, -D)].map(|(dx, dz)| (x + dx, z + dz)).to_vec()
 }
 
 /// True when `p` is inside or on triangle (a, b, c), either winding.
@@ -671,11 +713,38 @@ mod settlement_area_tests {
             trade_nodes: Vec::new(),
             ground_types: Vec::new(),
             black_shroud_outlines: Vec::new(),
+            settlement_outlines: None,
         }
     }
 
     fn settle(m: &mut CampaignModel, region: u32, x: i32, z: i32) {
         m.world.regions.get_mut(&RegionId(region)).unwrap().settlement.position = (Fixed20::from_int(x), Fixed20::from_int(z));
+    }
+
+    /// An open-format map: a listed region gets its outlines, another a derived one around its
+    /// settlement, and an army expelled there (`place_flood::outline_point`, what the expulsion rule
+    /// measures to) goes to a point of the outline, not to its own position.
+    #[test]
+    fn an_open_map_gives_listed_or_derived_settlement_outlines() {
+        use ntw_sim::campaign::place_flood::outline_point;
+        let mut m = crate::own_save::tests::made_up_model();
+        let square = vec![(20.0, 0.0), (24.0, 0.0), (24.0, 4.0), (20.0, 4.0)];
+        let mut regions = map(&[], None);
+        regions.settlement_outlines = Some(vec![("made_up_region_1".into(), square.clone()), ("no_such_region".into(), square.clone())]);
+        settle(&mut m, 2, 100, 50);
+        let (areas, derived, unknown) = open_settlement_areas(&m.world, regions.settlement_outlines.as_deref().unwrap());
+        assert_eq!(areas[&RegionId(1)], [square]);
+        assert_eq!(areas[&RegionId(2)], [derived_outline((100.0, 50.0))]);
+        assert_eq!(derived, ["made_up_region_2", "made_up_region_5000000"]);
+        assert_eq!(unknown, ["no_such_region"]);
+        attach_settlement_areas(&mut m, &regions);
+        assert_eq!(m.world.settlement_area_outlines, areas);
+
+        const U: i32 = 1 << 20;
+        let lists = &m.world.settlement_area_outlines;
+        assert_eq!(outline_point(&lists[&RegionId(1)], (60 * U, 2 * U)), (24 * U, 2 * U));
+        // The derived octagon's corner facing an army due east of the settlement.
+        assert_eq!(outline_point(&lists[&RegionId(2)], (160 * U, 50 * U)), (102 * U, 50 * U));
     }
 
     /// The outline a region is entered at (`0x008AF750`) is the one of its own area with the index
@@ -793,6 +862,7 @@ mod land_mass_tests {
             trade_nodes: Vec::new(),
             ground_types: Vec::new(),
             black_shroud_outlines: Vec::new(),
+            settlement_outlines: None,
         }
     }
 

@@ -422,6 +422,10 @@ pub struct RegionMap {
     /// tutorial map has any (`shroud_map_1_1` .. `shroud_map_1_9`). An open-format map gives its own
     /// from its `black_shroud.txt` ([`crate::open_map::attach_black_shroud`]).
     pub black_shroud_outlines: Vec<(String, Vec<(f32, f32)>)>,
+    /// `None` for the original's maps, whose settlement areas are [`MapRegion::areas`]. `Some` for an
+    /// open-format map: its settlement area outlines by region key, from `settlement_areas.txt`
+    /// ([`crate::open_map::attach_settlement_outlines`]); a region not listed gets a derived one.
+    pub settlement_outlines: Option<crate::open_map::NamedOutlines>,
 }
 
 /// One area of a ground type: its (outer?, outline points) loops.
@@ -635,7 +639,7 @@ impl RegionMap {
                 }
             }
         }
-        Ok(Self { bounds_min, bounds_max, theatre, labels, vertices, regions, trade_nodes, ground_types, black_shroud_outlines })
+        Ok(Self { bounds_min, bounds_max, theatre, labels, vertices, regions, trade_nodes, ground_types, black_shroud_outlines, settlement_outlines: None })
     }
 
     /// The ground type (`campaign_ground_types` key) at (x, z): the first type whose areas contain
