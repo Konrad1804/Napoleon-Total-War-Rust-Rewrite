@@ -9,7 +9,7 @@ use ntw_data::GameDatabase;
 use ntw_formats::pack::GameFiles;
 use ntw_formats::esf::EsfFile;
 use ntw_formats::pack::Vfs;
-use ntw_sim::campaign::effects::{agent_bonus_key, apply_start_handicaps, saved_set, EffectKey, Effects, TECH_RESEARCHED};
+use ntw_sim::campaign::effects::{agent_bonus_key, apply_start_handicaps, saved_set, BonusKind, EffectKey, Effects, TECH_RESEARCHED};
 
 fn data_dir() -> PathBuf {
     std::env::var_os("NTW_DATA_DIR").map(PathBuf::from).unwrap_or_else(|| {
@@ -83,47 +83,49 @@ fn effect_tables_and_start_sums() {
 /// spelling per (kind, bonus, folded qualifier).
 #[test]
 fn vanilla_data_spells_each_effect_qualifier_one_way() {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
     let Some((db, source)) = load() else { return };
     let t = &db.campaign.effects;
-    // (kind, bonus, folded qualifier) → the spellings seen.
-    let mut seen: BTreeMap<(String, String, String), std::collections::BTreeSet<String>> = BTreeMap::new();
-    let mut add = |kind: &str, bonus: &str, qualifier: &str| {
-        seen.entry((kind.to_string(), bonus.to_string(), qualifier.to_ascii_lowercase())).or_default().insert(qualifier.to_string());
+    // (bonus kind, bonus, folded qualifier) → the spellings seen. A junction row and a saved entry of
+    // one bonus kind meet under one key. Chain rows have no bonus kind in our model (no saved entry
+    // of theirs is read here), so they key as `None`.
+    let mut seen: BTreeMap<(Option<BonusKind>, String, String), BTreeSet<String>> = BTreeMap::new();
+    let mut add = |kind: Option<BonusKind>, bonus: &str, qualifier: &str| {
+        seen.entry((kind, bonus.to_string(), qualifier.to_ascii_lowercase())).or_default().insert(qualifier.to_string());
     };
     for r in t.bonus_unit_category.iter() {
-        add("unit_category", &r.bonus, &r.category);
+        add(Some(BonusKind::UnitCategory), &r.bonus, &r.category);
     }
     for r in t.bonus_unit_class.iter() {
-        add("unit_class", &r.bonus, &r.class);
+        add(Some(BonusKind::UnitClass), &r.bonus, &r.class);
     }
     for r in t.bonus_pop_class.iter() {
-        add("pop_class", &r.bonus, &r.class);
+        add(Some(BonusKind::PopClass), &r.bonus, &r.class);
     }
     for r in t.bonus_pop_class_religion.iter() {
-        add("pop_class_religion", &r.bonus, &format!("{}|{}", r.class, r.religion));
+        add(Some(BonusKind::PopClassReligion), &r.bonus, &format!("{}|{}", r.class, r.religion));
     }
     for r in t.bonus_religion.iter() {
-        add("religion", &r.bonus, &r.religion);
+        add(Some(BonusKind::Religion), &r.bonus, &r.religion);
     }
     for r in t.bonus_chain.iter() {
-        add("chain", &r.bonus, &r.chain);
+        add(None, &r.bonus, &r.chain);
     }
     // The agent junction's key is the saved type-0 entry's ([`agent_bonus_key`]), so both add up.
     for r in t.bonus_agent.iter() {
         match agent_bonus_key(&r.bonus, &r.agent) {
-            Some(k) => add("saved 0", &k.bonus, &k.qualifier),
-            None => add("agent", &r.bonus, &r.agent),
+            Some(k) => add(Some(k.kind), &k.bonus, &k.qualifier),
+            None => add(Some(BonusKind::Agent), &r.bonus, &r.agent),
         }
     }
     let loaded = ntw_campaign::read_esf(&source, &db).expect("load");
     for d in loaded.model.world.faction_details.values() {
         for e in d.bonus_base.iter().chain(&d.bonus_with_difficulty) {
             let k = e.key();
-            add(&format!("saved {}", e.kind), &k.bonus, &k.qualifier);
+            add(Some(k.kind), &k.bonus, &k.qualifier);
         }
     }
-    assert!(seen.keys().filter(|(kind, _, _)| kind == "saved 0").count() > 1, "the agent junction and caps were read");
+    assert!(seen.keys().filter(|(kind, _, _)| *kind == Some(BonusKind::Saved(0))).count() > 1, "the agent junction and caps were read");
     let spelled_twice: Vec<_> = seen.iter().filter(|(_, s)| s.len() > 1).collect();
     assert!(spelled_twice.is_empty(), "{spelled_twice:?}");
 }
