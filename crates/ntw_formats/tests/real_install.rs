@@ -15,10 +15,9 @@ use ntw_formats::loc::{LocFile, Localisation};
 use ntw_formats::pack::{PackFile, PackType, Vfs};
 use ntw_formats::unit_variant::{UnitVariant, VariantPartMesh, VariantPartMeshBody, VariantVertexFormat};
 
-const DEFAULT_DATA_DIR: &str = r"C:\Program Files (x86)\Steam\steamapps\common\Napoleon Total War\data";
 
 fn data_dir() -> PathBuf {
-    std::env::var_os("NTW_DATA_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(DEFAULT_DATA_DIR))
+    ntw_formats::install::data_dir()
 }
 
 /// Recursively collects files with the given extension.
