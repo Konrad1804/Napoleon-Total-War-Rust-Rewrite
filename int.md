@@ -1,7 +1,8 @@
 # Integrate finished branches
-Base: origin/claude/base-int. Push: claude/int-1.
+Base: origin/claude/pr-int if it exists, else origin/dev. Push: claude/int-1. Upstream pull request commits on the base are already reviewed.
 Branches, in this order; use those that exist on origin, list the missing ones in the report:
-s11-45fd30, sp-9998f5, sp-d5aa07, sp-582fd3, s12-93afe6, s11-52c12d, s6-072e5a, s5-2244b0, s11-34725c, easy-a, easy-b, easy-c, s12-778157, bl-3 (all under origin/claude/).
+s11-45fd30, sp-9998f5, sp-d5aa07, sp-582fd3, s11-52c12d, s6-072e5a, s5-2244b0, s11-34725c, easy-a, easy-b, easy-c, s12-778157, bl-3, perf (all under origin/claude/).
+s12-93afe6 is NOT taken: pull request 4 in the base does the same. s12-778157 also touches the user folder: keep the base's lookup.
 For each branch:
 1. Review its own commits (`git log -p <merge-base>..<branch>`) as someone who did not write them: does it do what its message says, is
    vanilla behaviour kept, silent failures, duplicated rules, allocations on hot paths, comments still true, tests meaningful?
