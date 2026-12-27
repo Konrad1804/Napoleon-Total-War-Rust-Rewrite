@@ -309,11 +309,13 @@ impl SaveFolders {
         [self.ours.as_deref(), self.original.as_deref()].into_iter().flatten().map(|d| d.join(file)).find(|p| p.is_file())
     }
 
-    /// The newest file of the class that reads as a campaign save (`ContinueCampaign`).
+    /// The newest file of the class whose header reads as a campaign save (`ContinueCampaign`).
+    /// Only the header is read ([`ntw_campaign::read_header_file`]): a file damaged after its
+    /// header is still chosen here, and fails when it is loaded.
     pub fn latest(&self, ext: &str) -> Option<PathBuf> {
         let mut all = self.list(ext);
         all.sort_by_key(|f| std::cmp::Reverse(f.modified));
-        all.into_iter().map(|f| f.path).find(|p| std::fs::read(p).ok().is_some_and(|b| ntw_campaign::read_info(&b).is_ok()))
+        all.into_iter().map(|f| f.path).find(|p| ntw_campaign::read_header_file(p).is_ok())
     }
 
     /// True for a file directly inside our folder (the only saves NapoleonRust may delete).
@@ -564,7 +566,7 @@ fn listed_save_index(key: &str) -> Option<usize> {
     digits.parse().ok()
 }
 
-/// The newest file of the save class that reads as a campaign save, ours and the original's
+/// The newest file of the save class whose header reads as a campaign save, ours and the original's
 /// folders: the front end's `ContinueCampaign` and the campaign's `QuickLoad` (both CONFIRMED to
 /// make this choice, `0x0046CF00` → `0x0085F7D0` and `0x009EF420`).
 pub(super) fn latest_campaign_save(facts: &super::host::FrontEndFacts) -> Option<PathBuf> {
@@ -621,7 +623,7 @@ pub(super) fn install(lua: &Lua, inner: &Rc<Inner>, t: &Table) -> mlua::Result<(
     let i = inner.clone();
     t.set("ContinueCampaign", lua.create_function(move |_, ()| {
         // CONFIRMED (`0x0046CF00` → `0x0085F7D0`): "Load the most recently saved campaign game", the
-        // newest file of the save class that reads as a save. Ours and the original's folders.
+        // newest file of the save class whose header reads as a save. Ours and the original's folders.
         if let Some(path) = latest_campaign_save(&i.facts) {
             i.requests.borrow_mut().push(UiRequest::LoadCampaign(path));
         }
@@ -1112,6 +1114,66 @@ mod tests {
         let names: Vec<String> = f.list(".save").into_iter().map(|s| s.file_name).collect();
         assert_eq!(names, vec!["x.save", "y.save"]);
         assert_eq!(save_name("A b.SAVE", ".save"), "A b");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// `latest` reads only each save's header: the newest file with a readable header wins, a file
+    /// with no header is skipped, and a save damaged after its header is still chosen (it then
+    /// fails in `open`, which logs it). The header it reads is the one `read_header_file` gives.
+    #[test]
+    fn latest_picks_the_newest_save_by_its_header() {
+        use std::time::{Duration, UNIX_EPOCH};
+        let base = std::env::temp_dir().join(format!("ntw_latest_save_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let ours = base.join("ours").join("save_games");
+        std::fs::create_dir_all(&ours).unwrap();
+        let info = ntw_campaign::CampaignInfo {
+            kind: ntw_campaign::FileKind::Save,
+            timestamp: 0,
+            build_id: String::new(),
+            build_version: String::new(),
+            header: ntw_campaign::SaveHeader {
+                faction_key: "test_faction_a".into(),
+                portrait: "ui/portraits/a.tga".into(),
+                turn_number: 7,
+                year: 1806,
+                season_name: "Spring".into(),
+                flag_path: "ui/flags/a".into(),
+                date: None,
+                maps: Vec::new(),
+            },
+            campaign_key: "test_campaign".into(),
+            map_key: "test_map".into(),
+            players: Vec::new(),
+        };
+        let bytes = ntw_campaign::own_save::write(&info, &"x".repeat(4096)).unwrap();
+        let set_age = |p: &Path, secs: u64| {
+            std::fs::OpenOptions::new().write(true).open(p).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(secs)).unwrap();
+        };
+        let old = ours.join("old.save");
+        std::fs::write(&old, &bytes).unwrap();
+        set_age(&old, 1_000);
+        let garbage = ours.join("garbage.save");
+        std::fs::write(&garbage, b"not a save").unwrap();
+        set_age(&garbage, 3_000);
+        let f = SaveFolders { ours: Some(ours.clone()), original: None };
+        // The newest file has no readable header: skipped, the older save is the one chosen.
+        assert_eq!(f.latest(".save"), Some(old.clone()));
+        assert_eq!(ntw_campaign::read_header_file(&old).unwrap(), info.header);
+        // A newer save with a readable header wins.
+        let newer = ours.join("newer.save");
+        std::fs::write(&newer, &bytes).unwrap();
+        set_age(&newer, 2_000);
+        assert_eq!(f.latest(".save"), Some(newer.clone()));
+        // Damaged after the header: still chosen (only the header is read), and its body does not
+        // decode, so opening it fails.
+        let header_end = 24 + u32::from_le_bytes(bytes[20..24].try_into().unwrap()) as usize;
+        let cut = &bytes[..header_end + 5];
+        let damaged = ours.join("damaged.save");
+        std::fs::write(&damaged, cut).unwrap();
+        set_age(&damaged, 4_000);
+        assert_eq!(f.latest(".save"), Some(damaged.clone()));
+        assert!(ntw_campaign::own_save::read_parts(cut).is_err(), "the body does not decode, so the load fails");
         let _ = std::fs::remove_dir_all(&base);
     }
 
