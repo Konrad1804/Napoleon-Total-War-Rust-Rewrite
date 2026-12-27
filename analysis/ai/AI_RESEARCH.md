@@ -1634,14 +1634,14 @@ Round 5: the region value is the CONFIRMED composite analyser (`campaign::region
 original's own stored base value when the startpos / save has one (`TurnContext::
 region_base_values`), else on the formula with a GDP stand-in. Still PROVISIONAL: serving desires
 directly (no goals / intentions), the candidate filters, the jitter draw, the region-group
-states and loss counts (none in the model), MERGE_UNITS / TAXATION rules.
+states (since read from the model's groups) and loss counts, MERGE_UNITS / TAXATION rules.
 Round 6: the turn is a BDI pool (`campaign::bdi`, CONFIRMED processing and jitter; `Node`):
 one component per manager row except WAR_AND_PEACE / DIPLOMACY_MANAGER, plus the 10.0
 intention; REGION_DEFENCE makes one desire per own region (CONFIRMED multipliers),
 REGION_GROUP_DEFENCE one goal per own region group (CONFIRMED multipliers) with
 RECRUIT_STRENGTH_IN_REGION children (CONFIRMED `0.5 + 0.5^(i+1)`), EXCESS_RECRUITMENT the
-weighted recruitment draws (CONFIRMED); intentions act in priority order. PROVISIONAL there: the
-region groups (connected blocks under the nearest-settlements adjacency), which group regions
+weighted recruitment draws (CONFIRMED); intentions act in priority order. The region groups are the model's (CAMPAIGN_FIDELITY.md "Region groups"). PROVISIONAL there:
+which group regions
 get recruit goals (border regions), a REGION_DEFENCE desire acts only while its region is
 threatened (defend / recruit), invasion targets under EXPANSION_BEHAVIOUR (its real child, id
 0x175, is not decoded), the recruitment inputs (`x` = our strength within the garrison radius,

@@ -766,29 +766,14 @@ impl<'a> FactionTurn<'a> {
 
     /// The analyser value of a region as the integer the desires use (`0x00A63FD0` on the
     /// composite value analyser 0x56): the CONFIRMED base and composite formulas
-    /// ([`region_value`]). The base is [`region_value::stored_or_formula`] of
-    /// [`AiRegion::base_value`] (PROVISIONAL as noted there). PROVISIONAL: the analyser does not yet read
-    /// `ntw_sim::campaign::region_groups::RegionGroups::change` (the model's region groups: the exe's
-    /// belief 0x51 groups (change state on the region's belief 0x52)):
-    /// the group state is always NEW and the group size 0, so our own regions take the own branch with no
-    /// change entry; the loss-likelihood counts are 0, and the capital / ×3 / +5000 tests are off (PROVISIONAL).
+    /// ([`region_value`]) on [`AiWorld::region_composite`]'s inputs (PROVISIONAL / INFERRED as
+    /// noted there). The base is [`region_value::stored_or_formula`] of
+    /// [`AiRegion::base_value`] (PROVISIONAL as noted there).
     fn region_value(&self, r: RegionId) -> i32 {
         let reg = &self.world.regions[&r];
         let base = region_value::stored_or_formula(reg.base_value, reg.gdp);
         let m = region_value::Multipliers::from_tunables(|k, d| self.t(k, d));
-        let own = reg.owner == self.faction;
-        let c = region_value::Composite {
-            own_group: own,
-            change: region_value::GroupChange::New,
-            group_regions: 0,
-            level: 0,
-            count_a: 0,
-            count_b: 0,
-            capital: false,
-            triple: false,
-            bonus: false,
-        };
-        region_value::composite(base, &c, &m)
+        region_value::composite(base, &self.world.region_composite(r, self.faction), &m)
     }
 
     /// REGION_DEFENCE's desires (CONFIRMED, `0x00D0E090` / `0x00CD4AE0`): one per own region, in
@@ -806,14 +791,23 @@ impl<'a> FactionTurn<'a> {
     /// (CONFIRMED class, step `0x00D65650`; the group value is the sum of its regions' values,
     /// CONFIRMED analyser 0x57), multipliers [`desires::expansion_multipliers`] with
     /// `BASIC_DESIRES_DEFEND_REGION_GROUPS_GOAL_BASE_COMPONENT_PROPORTION` (CONFIRMED). The groups
-    /// are PROVISIONAL ([`AiWorld::region_groups`]: connected blocks of our regions under the
-    /// nearest-settlements adjacency).
+    /// are the model's (`ntw_sim::campaign::region_groups`, CONFIRMED but for its refresh step),
+    /// each in region id order.
     fn region_group_goals(&self) -> Vec<(Vec<RegionId>, f32)> {
         if self.ctx.hints.frozen_factions.contains(&self.key) {
             return Vec::new();
         }
         let k = self.t("BASIC_DESIRES_DEFEND_REGION_GROUPS_GOAL_BASE_COMPONENT_PROPORTION", 25.0);
-        let groups = self.world.region_groups(self.faction);
+        let groups: Vec<Vec<RegionId>> = self
+            .world
+            .region_groups
+            .owned_by(self.faction)
+            .map(|g| {
+                let mut g = g.to_vec();
+                g.sort();
+                g
+            })
+            .collect();
         let cands: Vec<(usize, i32)> = groups
             .iter()
             .enumerate()
@@ -831,7 +825,7 @@ impl<'a> FactionTurn<'a> {
         group
             .iter()
             .copied()
-            .filter(|r| self.world.nearest_regions(*r).iter().any(|o| self.at_war_with(self.world.regions[o].owner)))
+            .filter(|r| self.world.region_groups.links(*r).iter().any(|o| self.at_war_with(self.world.regions[o].owner)))
             .collect()
     }
 
@@ -1354,6 +1348,37 @@ mod tests {
             m.rules = std::sync::Arc::new(rules);
         }
         m
+    }
+
+    /// The snapshot's groups are the model's, and the composite analyser reads their change state
+    /// and size. MADE-UP map: ours are the line 1-2-3 and 4 alone, 5 (theirs) joins 3 and 4.
+    #[test]
+    fn the_analyser_reads_the_models_region_groups() {
+        use ntw_sim::campaign::region_value::GroupChange;
+        let (me, them) = (FactionId(1), FactionId(2));
+        let mut m = model(None);
+        let template = m.world.regions[&RegionId(1)].clone();
+        for (id, owner) in [(2, me), (3, me), (4, me), (5, them)] {
+            let id = RegionId(id);
+            m.world.regions.insert(id, Region { id, owner, ..template.clone() });
+        }
+        for (a, b) in [(1, 2), (2, 3), (3, 5), (5, 4)] {
+            m.world.region_neighbours.entry(RegionId(a)).or_default().push(RegionId(b));
+            m.world.region_neighbours.entry(RegionId(b)).or_default().push(RegionId(a));
+        }
+        let w = AiWorld::from_model(&m);
+        assert_eq!(w.region_groups, m.region_groups());
+        let ours: Vec<usize> = w.region_groups.owned_by(me).map(<[RegionId]>::len).collect();
+        assert_eq!(ours, [3, 1]);
+        let read = |r, f| {
+            let c = w.region_composite(RegionId(r), f);
+            (c.own_group, c.change, c.group_regions)
+        };
+        assert_eq!(read(1, me), (true, GroupChange::Reduced, 3));
+        assert_eq!(read(2, me), (true, GroupChange::Split, 3));
+        assert_eq!(read(4, me), (true, GroupChange::Lost, 1));
+        assert_eq!(read(5, me), (false, GroupChange::Merged, 1));
+        assert_eq!(read(2, them), (false, GroupChange::New, 3));
     }
 
     /// Review: the construction table fallback repeated the model's script-restriction test. It is gone: the

@@ -7901,11 +7901,13 @@ stand-ins, now read from the model:
 Stale parts of the BACKLOG line: the `grant_technology` requirement walk (`research.rs`,
 `0x008CDCB0`) and the capital loss path (`0x008BA580` / `0x008DABC0`, "Destruction and
 re-emergence" above, `destruction.rs`) were already traced; `destruction.rs` keeps its own
-INFERRED items (which slots go back, the garrison sort key). Left over: `ntw_ai`'s composite
-value analyser (`0x00AB8BC0`, `region_value::Composite`) still passes NEW for its group state and
-could call `RegionGroups::change`; `ntw_ai`'s `AiWorld::region_groups` (nearest-settlements
-adjacency, used by the REGION_GROUP_DEFENCE goals) is a second, PROVISIONAL rule for the same
-groups, to be replaced by `RegionGroups`; the `+0x1C0` list and several theatres stay PROVISIONAL.
+INFERRED items (which slots go back, the garrison sort key). `ntw_ai` now reads the model's groups: its snapshot holds `RegionGroups` (REGION_GROUP_DEFENCE
+goals, border regions from the groups' links) and analyser 0x56 (`0x00AB8BC0`) gets the change
+state and the group size (`AiWorld::region_composite`). INFERRED there: `n` is the whole group.
+The analyser's trace says "regions of G's list passing `0x00898B20`" without naming the list;
+the deal's `0x00A2C170` call above counts the region's neighbours of its owner instead, so the
+list the analyser passes wants re-reading. The entry's byte `+0x101` is still unread. The
+`+0x1C0` list and several theatres stay PROVISIONAL.
 
 Re-read in the fix round and as stated: `0x006CC990` (argument equals the dword at `+4`),
 `0x00C3D6E0` (true when a passing HLCI of this region's list `+0x124` / `+0x128` and one of the
