@@ -48,9 +48,13 @@ impl CampaignModel {
         self.world.reinforcements = rest;
         for r in mine {
             if !self.may_join_own_force(r.source, r.target) {
+                log::debug!("the reinforcement raised in {:?} is dropped: {:?} may not join its own force {:?}", r.settlement, r.source, r.target);
                 continue;
             }
-            let (Some(src), Some(dst)) = (self.force_of(r.source), self.force_of(r.target)) else { continue };
+            let (Some(src), Some(dst)) = (self.force_of(r.source), self.force_of(r.target)) else {
+                log::debug!("the reinforcement raised in {:?} is dropped: {:?} or {:?} has no force", r.settlement, r.source, r.target);
+                continue;
+            };
             if self.pending_battle.is_some() {
                 self.world.reinforcements.push(r);
                 continue;
