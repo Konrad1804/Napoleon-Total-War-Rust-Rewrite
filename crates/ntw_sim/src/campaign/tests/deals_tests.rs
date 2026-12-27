@@ -144,6 +144,15 @@ fn tradeable_regions_leave_out_the_capital() {
     m.world.note_region_gain(listed[0]);
     listed.rotate_left(1);
     assert_eq!(m.tradeable_regions(A).collect::<Vec<_>>(), listed, "a gain goes last");
+    // A faction's list is the whole list's regions it owns, listed, unlisted and gained alike.
+    m.world.region_order.truncate(1);
+    for f in [A, B] {
+        let mut all = m.world.regions_in_list_order();
+        all.retain(|r| m.world.regions[r].owner == f);
+        assert_eq!(m.world.faction_regions_in_list_order(f), all);
+    }
+    m.world.region_order = listed.clone();
+    m.world.region_order.rotate_right(1);
     // A settlement under siege is left out (settlement virtual +0x98, the region's siege state).
     m.world.regions.get_mut(&listed[0]).unwrap().siege.besiegers.push(ForceId(1001));
     assert_eq!(m.tradeable_regions(A).collect::<Vec<_>>(), listed[1..], "under siege");

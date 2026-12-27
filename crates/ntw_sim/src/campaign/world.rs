@@ -638,7 +638,7 @@ impl CampaignModel {
             h.i32(id.raw());
         }
         // The faction region lists' order the same way (`region_gains` empty for the saved hash).
-        let mut listed = w.regions_in_list_order_with(region_gains);
+        let mut listed = w.regions_in_list_order_with(region_gains, |_| true);
         listed.sort_by_key(|id| w.regions.get(id).map(|r| r.owner));
         for id in listed {
             h.u32(id.raw());
@@ -1613,15 +1613,13 @@ impl World {
     /// then [`World::region_gains`] in gain order. Filtered by owner, this is that faction's region
     /// list (+0x76C) as the original walks it. Allocates: cold paths only.
     pub fn regions_in_list_order(&self) -> Vec<RegionId> {
-        self.regions_in_list_order_with(&self.region_gains)
+        self.regions_in_list_order_with(&self.region_gains, |_| true)
     }
 
     /// `faction`'s region list (faction +0x778 count / +0x77C data) in its order: the regions of
     /// [`Self::regions_in_list_order`] it owns. Allocates: cold paths only.
     pub fn faction_regions_in_list_order(&self, faction: FactionId) -> Vec<RegionId> {
-        let mut list = self.regions_in_list_order();
-        list.retain(|id| self.regions.get(id).is_some_and(|r| r.owner == faction));
-        list
+        self.regions_in_list_order_with(&self.region_gains, |r| r.owner == faction)
     }
 
     /// Every region in the region manager's order (manager +0x10 count / +0x14 data, which nothing
@@ -1629,20 +1627,22 @@ impl World {
     /// then the unlisted ones by id. The order the exe walks the world's regions in (world +0x34 →
     /// +0x10 / +0x14). Allocates: cold paths only.
     pub fn regions_in_manager_order(&self) -> Vec<RegionId> {
-        self.regions_in_list_order_with(&[])
+        self.regions_in_list_order_with(&[], |_| true)
     }
 
-    /// [`Self::regions_in_list_order`] with `gains` standing for [`World::region_gains`].
-    fn regions_in_list_order_with(&self, gains: &[RegionId]) -> Vec<RegionId> {
+    /// [`Self::regions_in_list_order`] with `gains` standing for [`World::region_gains`], of the existing
+    /// regions `keep` accepts (the others never enter the list).
+    fn regions_in_list_order_with(&self, gains: &[RegionId], keep: impl Fn(&Region) -> bool) -> Vec<RegionId> {
+        let kept = |id: &RegionId| self.regions.get(id).is_some_and(&keep);
         let mut seen: std::collections::BTreeSet<RegionId> = gains.iter().copied().collect();
-        let mut out = Vec::with_capacity(self.regions.len());
+        let mut out = Vec::new();
         for &id in &self.region_order {
-            if self.regions.contains_key(&id) && seen.insert(id) {
+            if kept(&id) && seen.insert(id) {
                 out.push(id);
             }
         }
-        out.extend(self.regions.keys().copied().filter(|id| !seen.contains(id)));
-        out.extend(gains.iter().copied().filter(|id| self.regions.contains_key(id)));
+        out.extend(self.regions.iter().filter(|(id, r)| keep(r) && !seen.contains(*id)).map(|(id, _)| *id));
+        out.extend(gains.iter().copied().filter(kept));
         out
     }
 
