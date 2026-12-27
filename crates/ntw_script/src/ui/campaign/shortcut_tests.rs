@@ -170,17 +170,17 @@ fn a_component_binding_hears_its_press_and_release() {
     assert!(hud.errors().is_empty(), "{:?}", hud.errors());
 }
 
-/// A binding's component is searched once per UI change: renamed, the button no longer takes
+/// A binding's component is searched once per tree change: renamed, the button no longer takes
 /// `end_turn`; named back, it does again.
 #[test]
-fn a_bindings_component_is_found_again_after_a_ui_change() {
+fn a_bindings_component_is_found_again_after_a_tree_change() {
     let hud = test_hud();
     let (_, keys) = record(&hud);
     let m = &mut machine();
     tap(&hud, m, "RETURN", NONE);
     assert_eq!(names(&keys), ["end_turn false", "end_turn true"]);
     let button = hud.host.world().find(hud.root, "button").unwrap();
-    let rename = |name: &str| hud.host.inner().world.borrow_mut().get_mut(button).unwrap().data.id = name.to_owned();
+    let rename = |name: &str| hud.host.inner().world.borrow_mut().rename(button, name);
     rename("renamed");
     tap(&hud, m, "RETURN", NONE);
     assert_eq!(names(&keys).len(), 2);

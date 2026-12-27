@@ -241,7 +241,7 @@ impl HostShortcuts<'_> {
     }
 
     /// The UI component a binding goes to: the first of that name under the root, depth first,
-    /// searched once per UI change (`Inner::find_under_root`).
+    /// searched once per tree change (`Inner::find_under_root`).
     /// PROVISIONAL: the exe binds every registered handler of that name (`0x00EDD1B0`), ours the
     /// first component found.
     fn component(&self, name: &str) -> Option<NodeId> {
