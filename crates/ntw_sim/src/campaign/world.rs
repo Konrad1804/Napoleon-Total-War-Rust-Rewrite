@@ -123,6 +123,10 @@ pub struct CampaignModel {
     /// world and the map).
     #[cfg_attr(feature = "serde", serde(skip))]
     pub zones: super::zones::Zones,
+    /// Region keys to ids on the attached map ([`super::economy::RegionIndex`]): not saved, not
+    /// hashed, not compared (derived from the world and the map).
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub region_index: super::economy::RegionIndex,
     /// The round start's historical event candidates while its `HistoricalEvents` script event runs
     /// (the vector of the holder `0x008F5990` builds on its stack with `0x0088B300`): `Some` from
     /// [`TurnStep::RoundStart`](super::TurnStep::RoundStart) to
@@ -138,9 +142,9 @@ pub struct CampaignModel {
     pub(super) victory_humans: Vec<(FactionId, super::outcome::VictoryState)>,
 }
 
-/// Equality over everything but [`CampaignModel::negotiations`], [`CampaignModel::zones`] and the
-/// victory check's scratch list: the negotiation slot is a UI session, neither saved nor hashed; the
-/// zones are derived.
+/// Equality over everything but [`CampaignModel::negotiations`], [`CampaignModel::zones`],
+/// [`CampaignModel::region_index`] and the victory check's scratch list: the negotiation slot is a UI session, neither saved nor hashed; the
+/// zones and the region index are derived.
 /// Every other field is compared, including `rules`, `terrain` and `last_autoresolve`,
 /// which are also neither saved nor hashed.
 impl PartialEq for CampaignModel {
@@ -165,6 +169,7 @@ impl PartialEq for CampaignModel {
             cai_rng,
             negotiations: _,
             zones: _,
+            region_index: _,
             historical_candidates,
             victory_humans: _,
         } = self;
@@ -211,6 +216,7 @@ impl CampaignModel {
             script_rngs: super::characters::ScriptRngs::default(),
             negotiations: super::negotiation::Negotiations::default(),
             zones: super::zones::Zones::default(),
+            region_index: super::economy::RegionIndex::default(),
             historical_candidates: None,
             victory_humans: Vec::new(),
         }

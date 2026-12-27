@@ -1462,4 +1462,25 @@ fn region_of_agrees_with_in_region_on_the_map() {
     assert_eq!((of(100), of(101), of(102)), (Some(RegionId(11)), Some(RegionId(12)), None));
     place(&mut m, 100, 7.5);
     assert_eq!(region_of(&m, &m.world.characters[&CharacterId(100)]).map(|r| r.id), Some(RegionId(10)));
+
+    // The key index agrees with the scan for every column, garrisoned nowhere, in each region and in
+    // a region that does not exist.
+    let garrisons: Vec<Option<RegionId>> = [None, Some(RegionId(99))].into_iter().chain(m.world.regions.keys().copied().map(Some)).collect();
+    for x in 0..20 {
+        place(&mut m, 100, f64::from(x) + 0.5);
+        for &g in &garrisons {
+            m.world.characters.get_mut(&CharacterId(100)).unwrap().garrisoned_in = g;
+            let c = &m.world.characters[&CharacterId(100)];
+            let scan = m.world.regions.values().find(|r| in_region(&m, r, c)).map(|r| r.id);
+            assert_eq!(region_of(&m, c).map(|r| r.id), scan, "column {x}, garrison {g:?}");
+        }
+    }
+
+    // A map put in without `attach_terrain` does not use the old map's index.
+    let mut other = (*m.terrain.as_ref().unwrap().0).clone();
+    other.region_keys.swap(0, 1);
+    m.terrain = Some(crate::campaign::world::Terrain(Arc::new(other)));
+    m.world.characters.get_mut(&CharacterId(100)).unwrap().garrisoned_in = None;
+    place(&mut m, 100, 2.5);
+    assert_eq!(region_of(&m, &m.world.characters[&CharacterId(100)]).map(|r| r.id), Some(RegionId(10)));
 }
