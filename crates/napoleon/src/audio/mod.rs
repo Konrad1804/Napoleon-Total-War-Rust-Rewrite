@@ -183,6 +183,59 @@ pub struct PlayMovieAudio {
     pub movie: String,
 }
 
+/// The advisor's speech (driven by `crate::battle::advisor`): [`AdviceSpeech::play`] plays
+/// `advisor\<name>.mp3` (CONFIRMED path, `0x0100BC80`; the file is looked for first, a missing one
+/// plays nothing), [`AdviceSpeech::stop`] stops it. One at a time: a new one stops the last.
+/// PROVISIONAL: 2D in the speech group at volume 1; the advisor's own volume settings
+/// (`SS_<LANG>_LAND_BATTLE_ADVISOR_VOLUME`) are not applied yet.
+#[derive(Resource, Debug, Default)]
+pub struct AdviceSpeech {
+    /// What was asked since the audio last looked ([`advice_speech`]): play this file, or stop.
+    asked: Option<Option<String>>,
+    /// The speech has started and not ended (or been stopped).
+    playing: bool,
+    voice: Option<(Entity, Arc<VoiceControl>)>,
+    /// Frames since the voice was made, until the output takes it ([`advice_speech`]).
+    frames_unheard: u8,
+    /// The voice's last seen [`VoiceControl::progress`] and the real time it was seen to change
+    /// (or the voice started) ([`AdviceSpeech::stalled`]).
+    heard: (u32, f64),
+    /// "No audio output" or "the output lost it" was logged.
+    unheard_logged: bool,
+}
+
+impl AdviceSpeech {
+    /// Plays `advisor\<name>.mp3`, replacing the speech playing.
+    pub fn play(&mut self, name: &str) {
+        self.asked = Some(Some(name.to_owned()));
+    }
+
+    /// Stops the speech.
+    pub fn stop(&mut self) {
+        self.asked = Some(None);
+    }
+
+    /// The voice's output has pulled nothing for [`ADVICE_STALL_SECONDS`] up to `now` (real
+    /// seconds), given its `progress` now.
+    fn stalled(&mut self, progress: u32, now: f64) -> bool {
+        if progress != self.heard.0 {
+            self.heard = (progress, now);
+            return false;
+        }
+        now - self.heard.1 > ADVICE_STALL_SECONDS
+    }
+
+    /// The speech plays. A speech just asked for counts as playing until the audio has tried it
+    /// (a missing file or no audio output ends it then), so a caller that asks and then checks in
+    /// the same frame never sees it finished before it started.
+    pub fn playing(&self) -> bool {
+        match &self.asked {
+            Some(asked) => asked.is_some(),
+            None => self.playing,
+        }
+    }
+}
+
 /// Marks the entity whose transform is the 3D listener.
 #[derive(Component, Debug, Default)]
 pub struct AudioListener;
@@ -926,6 +979,7 @@ impl Plugin for GameAudioPlugin {
             .add_message::<SetMusic>()
             .add_message::<CampaignAmbience>()
             .add_message::<PlayMovieAudio>()
+            .init_resource::<AdviceSpeech>()
             .init_resource::<ClipCache>()
             .init_resource::<EventHistory>()
             .init_resource::<Music>()
@@ -957,6 +1011,7 @@ impl Plugin for GameAudioPlugin {
                     projectile_sounds,
                     play_sounds,
                     movie_audio,
+                    advice_speech,
                     campaign_ambience,
                     music,
                     update_voices,
@@ -1528,6 +1583,94 @@ fn movie_audio(mut msgs: MessageReader<PlayMovieAudio>, mut player: Player) {
         };
         player.commands.spawn((AudioPlayer::<VoiceClip>(handle), PlaybackSettings::ONCE, voice));
     }
+}
+
+/// Frames a new advice voice may go without an audio sink before it counts as unheard (the sink
+/// is made in the frame the voice is, when there is an audio output).
+const ADVICE_UNHEARD_FRAMES: u8 = 3;
+
+/// Real seconds an advice voice with a sink may go without the output pulling a sample before it
+/// counts as unheard (the device was lost mid-speech, e.g. a headset unplugged). The audio thread
+/// publishes its progress every ~23 ms ([`VoiceControl::progress`]), so this is far above any
+/// hitch of a working output.
+const ADVICE_STALL_SECONDS: f64 = 2.0;
+
+/// Starts or stops the advisor's speech as [`AdviceSpeech`] asks, and keeps its state. A voice the
+/// audio output never takes (no device) or stops taking (the device lost) is stopped, so a script
+/// waiting for the advice to end (`battle:advice_finished()`, `cutscene:wait_for_advisor`) is not
+/// held forever; that is logged once.
+fn advice_speech(mut player: Player, mut speech: ResMut<AdviceSpeech>, sinks: Query<(), With<AudioSink>>) {
+    let now = player.time.elapsed_secs_f64();
+    if let Some(asked) = speech.asked.take() {
+        if let Some((e, c)) = speech.voice.take() {
+            c.stop();
+            // A voice no sink took never finishes, so `update_voices` would keep it.
+            if !sinks.contains(e) {
+                player.commands.entity(e).despawn();
+            }
+        }
+        if let Some(name) = asked {
+            speech.voice = start_advice(&mut player, &name);
+            speech.frames_unheard = 0;
+            speech.heard = (0, now);
+        }
+    }
+    if let Some((entity, c)) = speech.voice.clone()
+        && !c.is_finished()
+    {
+        let unheard = if sinks.contains(entity) {
+            speech.frames_unheard = 0;
+            speech.stalled(c.progress(), now).then_some("the audio output stopped playing it (audio device lost?)")
+        } else {
+            speech.frames_unheard = speech.frames_unheard.saturating_add(1);
+            (speech.frames_unheard > ADVICE_UNHEARD_FRAMES).then_some("the audio output did not take it (no audio device?)")
+        };
+        if let Some(why) = unheard {
+            // Nothing pulls its samples, so it never reports finished: removed here, not left to
+            // `update_voices`.
+            c.stop();
+            player.commands.entity(entity).despawn();
+            speech.voice = None;
+            if !std::mem::replace(&mut speech.unheard_logged, true) {
+                warn!("advice speech: {why}; the advice counts as finished");
+            }
+        }
+    }
+    let playing = speech.voice.as_ref().is_some_and(|(_, c)| !c.is_finished() && !c.is_stopped());
+    if !playing {
+        speech.voice = None;
+    }
+    speech.playing = playing;
+}
+
+/// The advisor's speech `advisor\<name>.mp3` as a 2D speech voice, streamed; `None` when the file
+/// is missing or fails.
+fn start_advice(player: &mut Player, name: &str) -> Option<(Entity, Arc<VoiceControl>)> {
+    let vfs = player.data.as_ref().map(|d| d.vfs.clone())?;
+    let path = normalize_sound_path(&format!("advisor\\{name}.mp3"));
+    if !player.cache.playable(&path) || !vfs.contains(&path) {
+        debug!("advice speech: no file {path}");
+        return None;
+    }
+    let data = player.clip_data(&vfs, &path, true)?;
+    let control = VoiceControl::new(0.0, 0.0);
+    let handle = player.clips.add(VoiceClip { data, control: control.clone(), speed: 1.0, delay: 0.0, looped: false, loop_start: 0, loop_end: 0 });
+    let voice = Voice {
+        control: control.clone(),
+        event: usize::MAX,
+        position: None,
+        min_dist: 0.0,
+        max_dist: 0.0,
+        falloff: 0.0,
+        volume: 1.0,
+        group: VolumeGroup::Speech,
+        looped: false,
+        fade: 1.0,
+        fade_rate: 0.0,
+        equal_power: false,
+    };
+    let entity = player.commands.spawn((AudioPlayer::<VoiceClip>(handle), PlaybackSettings::ONCE, voice)).id();
+    Some((entity, control))
 }
 
 fn play_sounds(mut msgs: MessageReader<PlaySound>, mut player: Player) {
@@ -2271,6 +2414,78 @@ mod tests {
         r
     }
 
+
+    /// An advice voice in `world`'s [`AdviceSpeech`], as [`advice_speech`] left it after starting
+    /// it; with a sink nothing pulls (an output whose device is gone) when `sink`.
+    fn advice_voice(world: &mut World, sink: bool) -> (Entity, Arc<VoiceControl>) {
+        let control = VoiceControl::new(0.0, 0.0);
+        let mut e = world.spawn_empty();
+        if sink {
+            let (mixer, _never_pulled) = rodio::mixer::mixer(std::num::NonZero::new(2).unwrap(), std::num::NonZero::new(44_100).unwrap());
+            e.insert(AudioSink::new(rodio::Player::connect_new(&mixer)));
+        }
+        let entity = e.id();
+        let now = world.resource::<Time<Real>>().elapsed_secs_f64();
+        let mut speech = world.resource_mut::<AdviceSpeech>();
+        speech.voice = Some((entity, control.clone()));
+        speech.heard = (0, now);
+        (entity, control)
+    }
+
+    fn run_advice_speech(world: &mut World, after: f64) {
+        use bevy::ecs::system::RunSystemOnce;
+        world.resource_mut::<Time<Real>>().update_with_duration(std::time::Duration::from_secs_f64(after));
+        world.run_system_once(advice_speech).expect("advice_speech runs");
+    }
+
+    /// No audio device: a voice no sink takes counts as finished after [`ADVICE_UNHEARD_FRAMES`]
+    /// frames (logged once), so `cutscene:wait_for_advisor` goes on.
+    #[test]
+    fn an_advice_no_output_takes_ends_after_a_few_frames() {
+        let mut world = player_world(&[]);
+        world.init_resource::<AdviceSpeech>();
+        run_advice_speech(&mut world, 0.0);
+        let (entity, control) = advice_voice(&mut world, false);
+        for _ in 0..ADVICE_UNHEARD_FRAMES {
+            run_advice_speech(&mut world, 0.0);
+            assert!(world.resource::<AdviceSpeech>().playing(), "the output may still take it");
+        }
+        run_advice_speech(&mut world, 0.0);
+        let speech = world.resource::<AdviceSpeech>();
+        assert!(!speech.playing() && speech.voice.is_none() && speech.unheard_logged);
+        assert!(control.is_stopped() && world.get_entity(entity).is_err(), "stopped and removed");
+    }
+
+    /// The device lost mid-speech (a headset unplugged): the sink stays but nothing pulls its
+    /// samples, so the voice never finishes by itself; after [`ADVICE_STALL_SECONDS`] without
+    /// progress it counts as finished (logged once).
+    #[test]
+    fn an_advice_the_output_stops_taking_ends_after_the_stall_time() {
+        let mut world = player_world(&[]);
+        world.init_resource::<AdviceSpeech>();
+        run_advice_speech(&mut world, 0.0);
+        let (entity, control) = advice_voice(&mut world, true);
+        for _ in 0..2 * usize::from(ADVICE_UNHEARD_FRAMES) {
+            run_advice_speech(&mut world, 0.0);
+        }
+        run_advice_speech(&mut world, ADVICE_STALL_SECONDS * 0.75);
+        assert!(world.resource::<AdviceSpeech>().playing(), "a sink holds it: not dropped as untaken");
+        run_advice_speech(&mut world, ADVICE_STALL_SECONDS * 0.5);
+        let speech = world.resource::<AdviceSpeech>();
+        assert!(!speech.playing() && speech.voice.is_none() && speech.unheard_logged);
+        assert!(control.is_stopped() && world.get_entity(entity).is_err(), "stopped and removed");
+    }
+
+    /// Progress restarts the stall time: a speech the output keeps pulling plays on however long.
+    #[test]
+    fn advice_progress_restarts_the_stall_time() {
+        let mut speech = AdviceSpeech::default();
+        assert!(!speech.stalled(0, ADVICE_STALL_SECONDS));
+        assert!(!speech.stalled(1, ADVICE_STALL_SECONDS * 1.5), "moved");
+        assert!(!speech.stalled(1, ADVICE_STALL_SECONDS * 2.5), "not long enough since it moved");
+        assert!(speech.stalled(1, ADVICE_STALL_SECONDS * 2.6));
+        assert!(!speech.stalled(1025, ADVICE_STALL_SECONDS * 10.0), "moved again");
+    }
     /// A playing voice of `event` at `pos`.
     fn spawn_voice(world: &mut World, event: usize, pos: Vec3) -> Arc<VoiceControl> {
         let control = VoiceControl::new(0.0, 0.0);
