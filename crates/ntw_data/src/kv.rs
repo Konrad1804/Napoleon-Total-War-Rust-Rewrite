@@ -697,6 +697,7 @@ pub fn game_limits(table: &KvTable, warnings: &mut Vec<String>) -> ntw_sim::limi
         custom_battle_funds_naval: funds_naval,
         max_reinforcement_units: single(KEY_MAX_REINFORCEMENT_UNITS, d.max_reinforcement_units),
         max_residence_characters: single(KEY_MAX_RESIDENCE_CHARACTERS, d.max_residence_characters),
+        max_recruitment_queue: single(KEY_MAX_RECRUITMENT_QUEUE, d.max_recruitment_queue),
     }
 }
 
@@ -869,6 +870,7 @@ mod tests {
             ("max_land_units", 40.0),
             ("max_reinforcement_units", 30.0),
             ("max_residence_characters", 25.0),
+            ("max_recruitment_queue", 15.0),
             ("max_naval_units_4", 40.0),
             ("max_naval_units_0", 6.0),
             ("custom_battle_funds_land_3", 20000.0),
@@ -881,6 +883,7 @@ mod tests {
         let l = game_limits(&modded, &mut warnings);
         assert_eq!(l.unit_scales, [0.2, 0.5, 0.75, 1.0, 1.5]);
         assert_eq!((l.max_land_units, l.max_reinforcement_units, l.max_residence_characters), (40, 30, 25));
+        assert_eq!(l.max_recruitment_queue, 15);
         // `_2`, `_3` missing: they keep the original's; `_4` is appended.
         assert_eq!(l.max_naval_units, [6, 8, 10, 20, 40]);
         assert_eq!(l.custom_battle_funds_land, [5000, 10000, 14000, 20000]);

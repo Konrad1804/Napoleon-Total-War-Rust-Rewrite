@@ -37,6 +37,8 @@ const FACTIONS: u32 = 300;
 const REGIONS: u32 = 1000;
 const UNITS_PER_ARMY: u32 = 40;
 const MEN_PER_UNIT: u32 = 1000;
+/// A recruitment queue past the original's 10.
+const QUEUE: u32 = 15;
 /// Regions per row of the made-up map: [`REGION_SIZE`]-wide squares, all land.
 const MAP_COLUMNS: u32 = 40;
 const REGION_SIZE: u32 = 4;
@@ -71,7 +73,7 @@ fn offset(p: Pos, dx: i32, dz: i32) -> Pos {
 
 /// A mod's caps: 40 units per army and fleet.
 fn limits() -> GameLimits {
-    GameLimits { max_land_units: UNITS_PER_ARMY, max_naval_units: vec![UNITS_PER_ARMY], ..GameLimits::default() }
+    GameLimits { max_land_units: UNITS_PER_ARMY, max_naval_units: vec![UNITS_PER_ARMY], max_recruitment_queue: QUEUE, ..GameLimits::default() }
 }
 
 fn rules() -> CampaignRules {
@@ -333,7 +335,15 @@ fn a_campaign_far_past_the_originals_counts_plays_and_saves() {
 
     // Another round after the battle, then the save plays on as the campaign it was made from.
     timed("round", || end_round(&mut m));
+    // A queue past the original's ten items is full at the mod's limit, and stays so through save and load.
+    let order = CampaignCommand::Recruit { region: home, unit_key: UNIT.into(), target: None };
+    for _ in 0..QUEUE {
+        m.apply(order.clone()).expect("the queue takes it");
+    }
+    assert_eq!(m.apply(order.clone()), Err(CommandError::NoRecruitmentCapacity));
     let mut loaded = save_and_load(&m);
+    assert_eq!(loaded.world.regions[&home].recruitment_queue.len(), QUEUE as usize);
+    assert_eq!(loaded.clone().apply(order), Err(CommandError::NoRecruitmentCapacity));
     // What a save leaves out by design (`CampaignModel::saved_state_hash`).
     m.script_rngs = Default::default();
     m.world.region_gains.clear();

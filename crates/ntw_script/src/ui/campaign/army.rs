@@ -486,7 +486,7 @@ fn recruitment_table(lua: &Lua, ui: &CampaignUi, units: Table, enqueued: Table, 
 /// or `" "`, by the tab set's byte +0x24 (manager +0xA94), which also gates the cards' experience;
 /// ours writes `" "` (INFERRED: the manager's constructor `0x0098C2F0` clears it and no writer was
 /// found). `recruitment_capacity` is -1 on this path (`0x009FE84B`). The queue is the items queued for
-/// the commander, the first ten (`0x009FF0C0`).
+/// the commander, the first ten (`0x009FF0C0`; ours the first `max_recruitment_queue`, default 10).
 pub(super) fn commander_recruitment_info(lua: &Lua, inner: &Inner, ui: &CampaignUi, commander: CharacterId) -> mlua::Result<Value> {
     let m = ui.model();
     let Some(human) = m.faction_by_key(&ui.link.human) else { return Ok(Value::Nil) };
@@ -497,7 +497,7 @@ pub(super) fn commander_recruitment_info(lua: &Lua, inner: &Inner, ui: &Campaign
     let queue: Vec<(RegionId, RecruitmentItemId, String, u32, i32)> = rec
         .queue
         .iter()
-        .take(ntw_sim::campaign::commands::MAX_QUEUE as usize)
+        .take(m.rules.limits.max_recruitment_queue as usize)
         .filter_map(|&(r, id)| m.world.regions.get(&r)?.recruitment_queue.iter().find(|i| i.id == id).map(|i| (r, id, i.unit_key.clone(), i.turns_remaining, i.cost)))
         .collect();
     drop(m);

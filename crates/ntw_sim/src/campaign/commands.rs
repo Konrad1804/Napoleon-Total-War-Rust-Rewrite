@@ -2161,7 +2161,7 @@ impl CampaignModel {
     /// * [`ENTRY_NO_POPULATION`] when the region's population (`REGION_FACTORS` #2) is below
     ///   `recruitment_population_cost` + `minimum_population_after_recruitment` (`0x00A89550`,
     ///   [`super::population::RecruitmentPopulation::available`]; never with the shipped data, where both are 0);
-    /// * [`ENTRY_QUEUE_FULL`] when the queue of the unit's kind (land or naval) holds [`MAX_QUEUE`] items
+    /// * [`ENTRY_QUEUE_FULL`] when the queue of the unit's kind (land or naval) holds [`GameLimits::max_recruitment_queue`](crate::limits::GameLimits::max_recruitment_queue) items
     ///   (`0x00B62040`).
     pub fn recruitable_entry_flags(
         &self,
@@ -2188,11 +2188,11 @@ impl CampaignModel {
         flags
     }
 
-    /// How many more items the region's queue of that kind (land or naval) takes: [`MAX_QUEUE`] less the items
-    /// it holds (`0x00B62040`), 0 when full ([`ENTRY_QUEUE_FULL`]).
+    /// How many more items the region's queue of that kind (land or naval) takes: [`GameLimits::max_recruitment_queue`](crate::limits::GameLimits::max_recruitment_queue)
+    /// less the items it holds (`0x00B62040`), 0 when full ([`ENTRY_QUEUE_FULL`]).
     pub fn recruitment_queue_room(&self, region: &super::world::Region, naval: bool) -> usize {
         let used = region.recruitment_queue.iter().filter(|i| self.rules.is_naval_unit(&i.unit_key) == naval).count();
-        (MAX_QUEUE as usize).saturating_sub(used)
+        (self.rules.limits.max_recruitment_queue as usize).saturating_sub(used)
     }
 
     /// What `faction`'s unit caps are held against (`0x008F68B0`): per unit key, its live units of that type
@@ -2929,9 +2929,6 @@ impl CampaignModel {
             .map(|(_, id)| id)
     }
 }
-
-/// The most items a recruitment queue holds (`0x00B62040`: full when its count is above 9, CONFIRMED).
-pub const MAX_QUEUE: u32 = 10;
 
 /// What a faction's recruitable entries are flagged against, built once per list
 /// ([`CampaignModel::unit_type_counts`]): its live units plus queued items per unit key (its unit caps) and the
