@@ -1,0 +1,218 @@
+# Modding NapoleonRust
+
+A guide for people who make mods. It describes only what the code does today. Where a
+feature is planned but not wired yet, the text says so, and the BACKLOG (section 11) tracks it.
+Each part names the module that does the work, so the code is the final word.
+
+Mods are read at start-up, never written into the install. The game still needs its own
+install (the Steam folder) for every asset you do not replace.
+
+## 1. Where mods go
+
+There are two ways to activate a mod. Both can be used together.
+
+**The original's mod script.** The original reads `user.script.txt` from the `scripts` folder
+under `%APPDATA%\The Creative Assembly\Napoleon\`. The engine reads it and does not write it.
+Each `mod` line names a pack that sits in the game's `data` folder:
+
+```text
+mod "my_mod.pack";
+```
+
+Lines can also set `exclude_pack_file`, `set_pack_file_precedence` and
+`set_pack_file_dependency` (see section 2). `--user-script <file>` points the program at another
+script. (`crates/ntw_formats/src/pack/mods.rs`)
+
+**Our `mods` folder.** A `mods` folder next to the program (`<exe folder>\mods`) holds
+entries that are either a pack file or a loose folder. An optional `mods\load_order.txt` lists
+the entries, highest priority first, one name per line:
+
+```text
+my_overhaul
+texture_pack
+```
+
+`--mods <dir>` points the program at another folder, and `--no-mods` turns off both sources.
+(`crates/napoleon/src/config.rs`, `crates/ntw_formats/src/pack/mods.rs`)
+
+A mod that is missing or broken is skipped with a warning. It never stops the game.
+
+## 2. Load order
+
+The engine mounts files in this order (CONFIRMED against the original, `analysis/mods/MOD_LOADING.md`
+section 2; our `mods` folder is ours):
+
+1. The boot, release, movie and patch packs of the install's `data` folder.
+2. The loose files of the install's working folders.
+3. The packs named by `mod` lines, in script order (or every mod pack, with `import_all_mods`).
+4. Our `mods` folder, first entry of `load_order.txt` first.
+
+Mount order only breaks ties. When two packs hold the same file, the pack precedence graph decides:
+`set_pack_file_precedence A B` and `set_pack_file_dependency A B` add an ordered pair, and the pack
+later in the resulting node order wins. A pair that would close a cycle is dropped. Without a pair
+between two packs, the header type decides, then the order of mounting (`crates/ntw_formats/src/pack/precedence.rs`).
+
+Whether a loose file in `data\` beats a pack file of the same path is **UNKNOWN** (DESIGN.md
+section 3.1). Do not rely on it yet. Ship a loose override only where no pack holds the same path.
+
+## 3. Overriding single database rows
+
+The game's tables are read from folders named `db\<table>_tables\`. A mod changes a table by
+adding files to that folder:
+
+- Every file in the folder is read, and rows are merged by key. The first file that has a key
+  holds that row. A later file's row with the same key replaces it only under the table's
+  replacement rule (PROVISIONAL: MOD_LOADING.md section 3). A key that appears twice in one file
+  keeps both rows, as before mods.
+- An **additive** file (for example `db\units_tables\my_mod`) adds rows. A `bob_` file is merged the
+  same way (`crates/ntw_formats/src/db_folder.rs`).
+- Some tables are keyed on their first two columns together (`COLUMN_0_1_KEYED_TABLES` in the same
+  file, 16 tables). A row replaces another only when both columns match.
+
+**A table file has no column names.** The schema, meaning the column order, types and version,
+lives in the code (`crates/ntw_data/src/schemas.rs`, the `db_record!` list). A mod's file must
+match that schema exactly. A wrong schema gives an error (leftover bytes or a short read), never
+silently shifted data. Writing these files needs a tool. The DB editor is still a planned item
+(BACKLOG section 11), so today a mod ships files made by another tool.
+
+Code never names a `db\..._tables` path itself. Everything goes through the merged reader
+(the `table_path_guard` test enforces this), so a mod's files reach every reader.
+
+## 4. Loose files and material descriptions
+
+A loose file is a file on disk, not in a pack. The engine mounts loose folders through the same
+file system, so a mod folder can hold any game file. The one format a modder writes that is read
+this way today is the **material description**: one text file per material, `materials\<key>.toml`
+(`crates/ntw_formats/src/material.rs`, DESIGN.md section 3.7.2). A new key adds a material. A
+key that matches a game file replaces that whole description.
+
+A description names texture *slots* (for example `diffuse`, `gloss`, `normal`). The mesh supplies
+the textures for those slots. Here is a small, original example:
+
+```toml
+# materials/wet_stone.toml
+[applies]
+source = "rigid_model"       # which kind of mesh gets it by default
+path = "rigidmodels/buildings/"
+
+[alpha]
+mode = "opaque"              # "opaque", "mask" or "blend"
+
+[roughness]
+value = 0.6                  # used when the mesh has no roughness texture
+texture = "gloss.a"          # one channel of the "gloss" slot
+convert = "one_minus"        # "none", "one_minus" or "specular_power"
+```
+
+Keys not shown here (`[base_colour]`, `[normal]`, `[faction_colour]`, `[baked]` and so on) are
+listed in the header of `material.rs`. A description may also name a WGSL `shader` file, which
+is an advanced option.
+
+## 5. Open campaign map text files
+
+A campaign of our own format lives in `campaigns\<name>\`. Two of its files are read today, both
+in one line format, with `#` comments and blank lines skipped (`crates/ntw_formats/src/open_map.rs`):
+
+- `black_shroud.txt`: one outline per line. A name, then at least 3 points, each `x z` in map units.
+  `unveil_black_shroud(name)` in a campaign script lifts every outline of that name. A map with
+  any outline starts the human player under the black shroud.
+- `settlement_areas.txt`: the same form, where the name is a region key. Each outline must enclose
+  an area, and its coordinates stay within ±2048. A region the file leaves out gets an outline
+  built around its settlement.
+
+Example (a made-up two-region map):
+
+```text
+# campaigns\japan_test\black_shroud.txt
+shroud_kanto  10 12   14 12   14 16   10 16
+
+# campaigns\japan_test\settlement_areas.txt
+japan_kanto  10 12   14 12   14 16   10 16
+```
+
+Only these two files are read so far. The rest of a custom map (the region colour image, the
+heightmap, `campaign.toml`, the settlements, factions and armies) is planned (BACKLOG section 11,
+"Open campaign format"). Nothing in the model depends on the original's `.esf` map files, and the
+original's importer and our own format feed the same model.
+
+## 6. Scripts
+
+Campaign scripts are Lua 5.1, the same version the original uses (`crates/ntw_script/src/lib.rs`).
+
+- `require "x.y"` loads a script from the packs and loose files, the way the original's VFS does.
+- At the start of a campaign the engine runs `data/all_scripted.lua`, then
+  `data/campaigns/<campaign>/scripting.lua`. Those scripts register their handlers with
+  `scripting.AddEventCallBack(event, function)`.
+- Every registered function is called with a `context` argument when its event fires.
+
+A small example that lifts part of the black shroud at the start of the first turn of a faction
+(`FactionTurnStart` is an original event name; the `unveil_black_shroud` call is one the engine
+provides and is checked against the original):
+
+```lua
+scripting.AddEventCallBack("FactionTurnStart", function(context)
+  -- Lift the outline named "shroud_kanto" from black_shroud.txt when a turn starts.
+  unveil_black_shroud("shroud_kanto")
+end)
+```
+
+Changing a rule of the game, rather than reacting to events, is a job for the rule seams (section 7).
+A Lua rule script for a seam is planned, not wired (the design is in DESIGN.md section 3.3.1).
+
+## 7. Named rule seams
+
+A rule the campaign model runs (how a region's population grows, for example) is called through
+a named **seam**. The key of the population growth seam is `population.grow`
+(`crates/ntw_sim/src/campaign/seams.rs`). An implementation is a `Maker`: it receives the rule
+that comes before it in the chain and returns the rule to use. It either replaces that rule (ignores
+the argument) or extends it (calls it and changes the result). Mods chain in load order.
+
+Makers are registered by key in Rust, at start-up, by a fork of the engine. Each `(seam key,
+implementation key)` pair then selects one, through `CampaignRuleRegistry::seams`. An unknown seam or
+implementation is skipped with a warning and the rule before it stays in use.
+
+A minimal Rust example for a fork (the key `my_mod.grow` is a placeholder). The rule takes the
+model, the region, the population, its state, its classes and the mod writes, and returns the new
+population and state (`PopulationGrow` in `seams.rs`). This maker calls the rule before it and adds
+one person:
+
+```rust
+use std::sync::Arc;
+use ntw_sim::campaign::mod_state::ModWrites;
+use ntw_sim::campaign::population::PopulationState;
+use ntw_sim::campaign::seams::PopulationGrow;
+use ntw_sim::campaign::world::{CampaignModel, PopulationClassState, Region};
+use ntw_sim::seam::Maker;
+
+// Extend the original growth rule: call the rule before this one, then change its result.
+let extend: Maker<PopulationGrow> = Arc::new(|prev| {
+    Arc::new(move |m: &CampaignModel, r: &Region, pop: u32, s: &PopulationState,
+                   c: &[PopulationClassState], w: &mut ModWrites| {
+        let (grown, next) = prev(m, r, pop, s, c, w);
+        (grown + 1, next)
+    })
+});
+// Registered once, at start-up; `false` if the key is already taken.
+registry.population_grow.register("my_mod.grow", extend);
+```
+
+The data then selects it with the pair `("population.grow", "my_mod.grow")`, which is passed to
+`CampaignRuleRegistry::seams` (the call that reads the selection is wired; the table that supplies
+it is not yet, see below).
+
+Notes:
+- Selecting seams from **data** (a `_rule_seams` table in the merged database, or a `[rules]` table in
+  `campaign.toml`) is designed but not wired yet (BACKLOG section 11, "Replaceable systems").
+- A seam must not change the model directly. It returns its changes in `ModWrites`, and state that a
+  mod keeps lives in `ModState` (DESIGN.md section 3.3.1).
+- Vanilla runs the original's rule in every seam, so a mod's test should check that the default
+  gives the original's results.
+
+## 8. What is not supported yet
+
+- A DB editor, a pack editor and a campaign map editor (planned, BACKLOG section 11).
+- Rule seams selected by data, and Lua rule scripts (planned).
+- The full open campaign format (only the two text files in section 5 are read).
+- Loose-file precedence against packs (UNKNOWN, section 2).
+
+When a feature here changes, update this page in the same commit.
