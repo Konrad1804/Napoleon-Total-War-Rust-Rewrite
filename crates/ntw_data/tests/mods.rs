@@ -486,12 +486,12 @@ const EXAMPLE_MODS: &[(&str, &str, Rows)] =
             "long_battles",
             "_kv_fatigue",
             &[
-                ("threshold_active", 200.0),
-                ("threshold_winded", 400.0),
-                ("threshold_tired", 600.0),
-                ("threshold_very_tired", 800.0),
-                ("threshold_exhausted", 1000.0),
-                ("threshold_max", 1200.0),
+                ("threshold_active", 3000.0),
+                ("threshold_winded", 6000.0),
+                ("threshold_tired", 12000.0),
+                ("threshold_very_tired", 18000.0),
+                ("threshold_exhausted", 36000.0),
+                ("threshold_max", 45000.0),
             ],
         ),
         (
