@@ -459,6 +459,11 @@ const EXAMPLE_MODS: &[(&str, &str, Rows)] =
                 ("threshold_max", 1200.0),
             ],
         ),
+        (
+            "deadly_volleys",
+            "_kv_morale",
+            &[("ume_concerned_attacked_by_projectile", -6.0), ("ume_concerned_attacked_by_artillery", -10.0)],
+        ),
     ];
 
 /// A key-value table file (`_kv_morale` and friends): string key, float value.
