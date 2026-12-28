@@ -1,6 +1,6 @@
 //! Program configuration.
 //!
-//! The only setting so far is where the original Napoleon: Total War is installed. The game
+//! Where the original Napoleon: Total War is installed, mods, language and UI scale. The game
 //! READS the original files from there (read-only) and never copies or changes them.
 
 use std::path::PathBuf;
@@ -131,6 +131,32 @@ pub fn apply_language_setting(args: &[String]) {
     }
 }
 
+/// The key of the player's UI scale factor in the preferences file (ours; the original has none).
+pub const UI_SCALE_KEY: &str = "ui_scale_factor";
+
+/// The UI scale factor asked for: `--ui-scale <n>` on the command line, else the preferences line
+/// `ui_scale_factor <n>;`, else 1.0 (the original's scale). The second value is the warning for a
+/// setting that is not a number (1.0 is then used).
+fn ui_scale_from(args: &[String], pref: Option<&str>) -> (f32, Option<String>) {
+    let arg = args.iter().position(|a| a == "--ui-scale").map(|i| args.get(i + 1).map_or("", String::as_str));
+    let Some(text) = arg.or(pref) else { return (1.0, None) };
+    match text.trim().parse::<f32>() {
+        Ok(v) if v.is_finite() => (v, None),
+        _ => (1.0, Some(format!("UI scale {text:?} is not a number; using 1"))),
+    }
+}
+
+/// Applies the UI scale setting ([`ui_scale_from`], limited to 0.5..=3.0) to every HUD. Call it
+/// once at start-up.
+pub fn apply_ui_scale_setting(args: &[String]) {
+    let prefs = ntw_script::ui::frontend::load_preferences(user_dir().as_deref(), original_user_dir().as_deref());
+    let (factor, warning) = ui_scale_from(args, prefs.get(UI_SCALE_KEY));
+    if let Some(w) = warning {
+        eprintln!("WARN napoleon: {w}");
+    }
+    crate::frontend::render::set_user_ui_factor(factor);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -138,6 +164,17 @@ mod tests {
 
     fn args(a: &[&str]) -> Vec<String> {
         a.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn ui_scale_comes_from_the_command_line_then_the_preferences() {
+        assert_eq!(ui_scale_from(&[], None), (1.0, None));
+        assert_eq!(ui_scale_from(&[], Some("1.5")), (1.5, None));
+        assert_eq!(ui_scale_from(&args(&["--ui-scale", "2"]), Some("1.5")), (2.0, None));
+        for bad in [ui_scale_from(&[], Some("nan")), ui_scale_from(&args(&["--ui-scale"]), Some("2"))] {
+            assert_eq!(bad.0, 1.0);
+            assert!(bad.1.is_some());
+        }
     }
 
     /// `--mods` / `--user-script` without a value warn and fall back to the defaults.

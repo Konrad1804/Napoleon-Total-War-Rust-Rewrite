@@ -254,15 +254,66 @@ fn shaded_color(argb: u32, state: &ntw_formats::ui_layout::UiState, undrawn: &mu
 /// the same component draw `0x01028510`. The screen size it reads is the device's back buffer
 /// (`DAT_0182EB18` `+0xC` / `+0x10`). The helpers below (and the scale [`spawn_world`] draws with)
 /// are the one place a HUD maps between window pixels and its virtual screen.
+///
+/// The player's own factor ([`set_user_ui_factor`], ours, not the original's; 1.0 = the original)
+/// multiplies it, so draw and hit-testing always follow it together.
 pub fn ui_scale(window: Vec2) -> f32 {
-    (window.x / 1280.0).min(window.y / 960.0).min(1.0)
+    UiMap::new(window, user_ui_factor()).scale
+}
+
+/// The range of the player's UI scale factor.
+pub const UI_FACTOR_RANGE: std::ops::RangeInclusive<f32> = 0.5..=3.0;
+
+/// The player's UI scale factor, set once at start-up (`config::apply_ui_scale_setting`).
+static USER_UI_FACTOR: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+
+/// Sets the player's UI scale factor, limited to [`UI_FACTOR_RANGE`]. The first call wins.
+pub fn set_user_ui_factor(factor: f32) {
+    let _ = USER_UI_FACTOR.set(factor.clamp(*UI_FACTOR_RANGE.start(), *UI_FACTOR_RANGE.end()));
+}
+
+fn user_ui_factor() -> f32 {
+    USER_UI_FACTOR.get().copied().unwrap_or(1.0)
+}
+
+/// The mapping between window pixels and the virtual screen for one window and user factor.
+#[derive(Clone, Copy, Debug)]
+struct UiMap {
+    scale: f32,
+    window: Vec2,
+}
+
+impl UiMap {
+    fn new(window: Vec2, factor: f32) -> Self {
+        Self { scale: (window.x / 1280.0).min(window.y / 960.0).min(1.0) * factor, window }
+    }
+
+    fn virtual_screen(self) -> Vec2 {
+        self.window / self.scale
+    }
+
+    fn to_ui(self, p: Vec2) -> Vec2 {
+        p / self.scale
+    }
+
+    fn to_window(self, p: Vec2) -> Vec2 {
+        p * self.scale
+    }
+
+    fn rect_to_window(self, r: UiRect) -> Rect {
+        Rect::from_corners(self.to_window(Vec2::new(r.x, r.y)), self.to_window(Vec2::new(r.x + r.w, r.y + r.h)))
+    }
+}
+
+fn ui_map(window: Vec2) -> UiMap {
+    UiMap::new(window, user_ui_factor())
 }
 
 /// The virtual screen a HUD's layouts are laid out in for a window: window / [`ui_scale`]. It is
 /// what `Component.CursorPosition` reports as the screen size (`0x01018590` maps the screen corner
 /// back through the device's inverse mapping `0x0119B270`).
 pub fn ui_virtual_screen(window: Vec2) -> Vec2 {
-    window / ui_scale(window)
+    ui_map(window).virtual_screen()
 }
 
 /// What a HUD's sprites were last drawn for: its UI tree's generation and the window size. The draw
@@ -288,17 +339,17 @@ impl DrawnFor {
 /// A window point (pixels, top-left origin) in the virtual screen (the inverse of the draw
 /// mapping, as `0x0119B270`).
 pub fn window_to_ui(p: Vec2, window: Vec2) -> Vec2 {
-    p / ui_scale(window)
+    ui_map(window).to_ui(p)
 }
 
 /// A virtual-screen point in window pixels (where the draw mapping puts it).
 pub fn ui_to_window(p: Vec2, window: Vec2) -> Vec2 {
-    p * ui_scale(window)
+    ui_map(window).to_window(p)
 }
 
 /// A virtual-screen rectangle in window pixels ([`ui_to_window`] of its corners).
 pub fn ui_rect_to_window(r: UiRect, window: Vec2) -> Rect {
-    Rect::from_corners(ui_to_window(Vec2::new(r.x, r.y), window), ui_to_window(Vec2::new(r.x + r.w, r.y + r.h), window))
+    ui_map(window).rect_to_window(r)
 }
 
 /// Converts a UI rectangle (virtual screen units) to a sprite transform (centre, y up) at depth
@@ -485,6 +536,28 @@ mod tests {
         assert_eq!(ui_scale(big), 1.0);
         assert_eq!(ui_virtual_screen(big), big);
         assert_eq!(window_to_ui(Vec2::new(5.0, 6.0), big), Vec2::new(5.0, 6.0));
+    }
+
+    /// With the player's factor, a component is drawn where its hit test finds it: the sprite
+    /// ([`to_transform`]), the panel rectangle and the cursor mapping agree at 1.0, 1.5 and 2.0.
+    #[test]
+    fn user_factor_moves_draw_and_hit_positions_together() {
+        let window = Vec2::new(2560.0, 1440.0);
+        let r = UiRect { x: 100.0, y: 200.0, w: 80.0, h: 40.0 };
+        for (factor, centre) in [(1.0, Vec2::new(140.0, 220.0)), (1.5, Vec2::new(210.0, 330.0)), (2.0, Vec2::new(280.0, 440.0))] {
+            let map = UiMap::new(window, factor);
+            assert_eq!(map.virtual_screen(), window / factor);
+            let t = to_transform(r, window, 0.0, map.scale);
+            let drawn = Vec2::new(t.translation.x + window.x / 2.0, window.y / 2.0 - t.translation.y);
+            assert!(drawn.abs_diff_eq(centre, 1e-3), "{factor}: {drawn}");
+            assert_eq!(t.scale, Vec3::new(factor, factor, 1.0));
+            assert!(map.to_ui(drawn).abs_diff_eq(Vec2::new(140.0, 220.0), 1e-3));
+            let panel = map.rect_to_window(r);
+            assert!(panel.center().abs_diff_eq(centre, 1e-3));
+            assert!(panel.size().abs_diff_eq(Vec2::new(r.w, r.h) * factor, 1e-3));
+        }
+        // Below 1280x960 it multiplies the original's scale.
+        assert_eq!(UiMap::new(Vec2::new(1280.0, 720.0), 2.0).scale, 1.5);
     }
 
     /// brighten_t0 scales the sRGB colour by 1 + x (past 1 when brightening); normal_t0 and no
