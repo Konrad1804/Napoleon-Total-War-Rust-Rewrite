@@ -280,8 +280,8 @@ needs a refit later. Vanilla runs the original's 1:1 rule. Code: `ntw_sim::seam`
 - **Selected by data:** a list of `(seam key, implementation key)` rows in load order, resolved once by
   `CampaignRuleRegistry::seams` when the rules are built; an unknown seam or implementation is warned
   once and the rule before it kept. Source of the rows: the `_rule_seams` table (two strings per row: seam
-  key, implementation key) in the merged database (packs and loose `data\`, every row of every file in the
-  table's read order, so implementations chain), read by `attach_rules`; the open campaign format's
+  key, implementation key) in the merged database (packs and loose `data\`, every row of every file,
+  the files lowest priority first, so implementations chain and the winning mod's is applied last), read by `attach_rules`; the open campaign format's
   `campaign.toml` `[rules]` is still to wire (BACKLOG; there is no `campaign.toml` loader yet). An implementation's numbers come from the merged database
   (`campaign_variables`, `_kv_rules`, its own tables), so no separate parameter store.
 - **Lua hook point (design only; the API is BACKLOG §11 "Extended Lua API"):** `ntw_script` registers a

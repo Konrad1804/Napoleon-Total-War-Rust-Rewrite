@@ -118,7 +118,7 @@ pub struct GameDatabase {
     /// The merged `uniforms` table as the unit picture rule reads it ([`Self::unit_icon`]).
     pub unit_pictures: UnitPictures,
     /// The `_rule_seams` rows ([`load_rule_seams`]): `(seam key, implementation key)`, in the
-    /// table's read order. Empty in vanilla.
+    /// order they are applied. Empty in vanilla.
     pub rule_seams: Vec<(String, String)>,
     /// Problems met while loading (e.g. a mod table that did not decode and was skipped).
     pub load_warnings: Vec<String>,
@@ -494,9 +494,10 @@ pub fn load_game_limits(vfs: &Vfs, warnings: &mut Vec<String>) -> Result<ntw_sim
 
 /// The rows of `_rule_seams` (our own table, which the exe never reads): each row is two strings,
 /// the seam key and the implementation key (DESIGN.md §3.3.1). Unlike the keyed tables, every row of
-/// every file is kept, in the table's read order ([`Vfs::table_files`]), because several mods'
-/// implementations of one seam chain. A file at the same path still overrides as usual. No file
-/// gives no rows.
+/// every file is kept, because several mods' implementations of one seam chain. The files come lowest
+/// priority first (the reverse of [`Vfs::table_files`]), the rows of a file in their order: the last one
+/// applied wraps or replaces the others, so the mod that wins every other table wins here too. A file at
+/// the same path still overrides as usual. No file gives no rows.
 pub fn load_rule_seams(vfs: &Vfs, warnings: &mut Vec<String>) -> Result<Vec<(String, String)>, DataError> {
     const NAME: &str = "_rule_seams";
     let schema = Schema::new().field(FieldType::Str).field(FieldType::Str);
@@ -511,7 +512,7 @@ pub fn load_rule_seams(vfs: &Vfs, warnings: &mut Vec<String>) -> Result<Vec<(Str
             })
             .collect::<Result<Vec<_>, DataError>>()
     })?;
-    Ok(files.into_iter().flatten().collect())
+    Ok(files.into_iter().rev().flatten().collect())
 }
 
 /// The rows of a table that has no typed record here (the campaign AI's raw tables), through the

@@ -439,8 +439,9 @@ fn mod_rows_of_the_pair_keyed_loader_merge_on_columns_0_and_1() {
     );
 }
 
-/// `_rule_seams`: every row of every file is kept in the read order (implementations chain, so the
-/// same seam is not merged by key), a file at the same path overrides, and no file gives no rows.
+/// `_rule_seams`: every row of every file is kept (implementations chain, so the same seam is not merged
+/// by key), the winning pack's (the first mounted) last, as the last one applied is in force; no file
+/// gives no rows.
 #[test]
 fn rule_seam_rows_keep_every_file_in_order() {
     let root = temp_dir("rule_seams");
@@ -466,7 +467,7 @@ fn rule_seam_rows_keep_every_file_in_order() {
     vfs.mount(PackFile::open(root.join("b.pack")).unwrap());
     let rows = load_rule_seams(&vfs, &mut warnings).unwrap();
     let rows: Vec<(&str, &str)> = rows.iter().map(|(s, i)| (s.as_str(), i.as_str())).collect();
-    assert_eq!(rows, [("population.grow", "a"), ("x.y", "b"), ("population.grow", "c")]);
+    assert_eq!(rows, [("population.grow", "c"), ("population.grow", "a"), ("x.y", "b")]);
     assert!(warnings.is_empty(), "{warnings:?}");
     let _ = std::fs::remove_dir_all(&root);
 }
