@@ -294,7 +294,7 @@ pub struct Effect {
     /// `emission_time_range_seconds`: how long the emitter keeps releasing.
     pub emission_time: Variance,
     /// `EMISSION_MODIFIER_VELOCITY`: how it changes `MOVEMENT_INFO/velocity_range`. Read with
-    /// [`Effect::velocity_scale`]; the raw value alone is meaningless without the type.
+    /// `Effect::velocity_scale`; the raw value alone is meaningless without the type.
     pub velocity_modifier: Modifier,
     /// `EMISSION_MODIFIER_LIFETIME`: how it changes `life_range`.
     pub lifetime_modifier: Modifier,
@@ -311,7 +311,7 @@ pub struct Effect {
     pub velocity: Variance,
     /// `MOVEMENT_INFO/@dampening_range`: speed lost per second (fraction).
     pub dampening: Variance,
-    /// `MOVEMENT_INFO/@dir_range_XYZ`: the base direction, x/y/z in [0,1] per axis with the
+    /// `MOVEMENT_INFO/@dir_range_XYZ`: the base direction, x/y/z in \[0,1\] per axis with the
     /// signed value in the component itself (the shipped values are 0 or 1).
     pub direction: [f32; 3],
     /// `conic_range_fan` / `conic_range_depth`: the cone of directions around `direction`.

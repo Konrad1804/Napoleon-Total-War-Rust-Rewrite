@@ -10,7 +10,7 @@
 //! | [`library`] | all of the above | [`SoundLibrary::load`] |
 //! | [`anim_events`] | `animations\...\*.anim_sound_event` | sound cues on animation timelines |
 //! | [`slots`] | (exe table) | the names of the 401 built-in event slots |
-//! | [`decode`] | `.mp3`, `.wav` (PCM, IMA-ADPCM; MS-ADPCM by our own decoder) | decoding to interleaved `f32` PCM |
+//! | [`decode()`] | `.mp3`, `.wav` (PCM, IMA-ADPCM; MS-ADPCM by our own decoder) | decoding to interleaved `f32` PCM |
 //! | [`loop_points`] | `.mp3`, `.wav` | `loop_start/end_block` byte offsets -> sample frames |
 //!
 //! The original game never reads the CSV/XML sources under `sounds\` at run time

@@ -25,7 +25,7 @@ use crate::bytes::{Cursor, ReadError};
 pub struct CufGlyph {
     /// Pixels from the baseline up to the glyph's top row (INFERRED; -128 = empty glyph).
     pub top: i8,
-    /// Default pen advance in pixels (INFERRED: width + 1 for most glyphs; space uses header[7]).
+    /// Default pen advance in pixels (INFERRED: width + 1 for most glyphs; space uses header\[7\]).
     pub advance: u8,
     /// Bitmap width.
     pub width: u8,
@@ -142,12 +142,12 @@ impl CufFont {
         Ok(Self { header, char_map, glyphs, pixels, pair_first, pair_count, pairs })
     }
 
-    /// Line height in pixels (header[0], INFERRED).
+    /// Line height in pixels (header\[0\], INFERRED).
     pub fn line_height(&self) -> i32 {
         i32::from(self.header[0])
     }
 
-    /// Distance from the top of a line to the baseline (header[1], INFERRED).
+    /// Distance from the top of a line to the baseline (header\[1\], INFERRED).
     pub fn ascent(&self) -> i32 {
         i32::from(self.header[1])
     }
@@ -186,7 +186,7 @@ impl CufFont {
     ///
     /// PROVISIONAL rule (not yet confirmed in the exe): use the pair table value + 1 when both
     /// characters are in it (this reproduces `advance` = pair + 1 for unkerned pairs), otherwise
-    /// the glyph's own `advance`; a missing glyph advances by the space width (header[7]).
+    /// the glyph's own `advance`; a missing glyph advances by the space width (header\[7\]).
     pub fn advance(&self, ch: char, next: Option<char>) -> i32 {
         if let Some(p) = next.and_then(|n| self.pair(ch, n)) {
             return i32::from(p) + 1;

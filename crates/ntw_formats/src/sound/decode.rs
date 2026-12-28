@@ -8,7 +8,7 @@
 //! All three are decoded by the pure-Rust `symphonia` crate. The container is
 //! detected from the bytes, not the file name (a few `.mp3` files start with an
 //! ID3 tag, the rest with an MPEG sync word). MS-ADPCM WAVs (format tag 2, none shipped; mods)
-//! go through our own decoder ([`super::ms_adpcm`]).
+//! go through our own decoder (`super::ms_adpcm`).
 
 use std::collections::VecDeque;
 use std::fmt;

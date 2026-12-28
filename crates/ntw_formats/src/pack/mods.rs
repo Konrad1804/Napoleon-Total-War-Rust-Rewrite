@@ -130,7 +130,7 @@ pub enum ScriptCommand {
     Dependency(String, String),
     /// `add_working_directory <directory name> [0|1]`: "Redirect the non-pack (and mod pack) file
     /// search". The folder, then the word after it in the same statement, if any: the exe reads it
-    /// as an optional bool (`>> bool`, 0x0105C780), see [`plan_layers`].
+    /// as an optional bool (`>> bool`, 0x0105C780), see `plan_layers`.
     WorkingDirectory(String, Option<String>),
     /// Any other statement (graphics settings, `batch`, comments, a loading command without its
     /// arguments, ...): the command word. Not used for loading.
@@ -211,7 +211,7 @@ impl UserScript {
 
     /// Parses script text: statements end at a newline or `;`. Command words are case-sensitive,
     /// as in the exe's command map (0x00DB80F0, CONFIRMED). There is no comment syntax: a `#` or
-    /// `//` line is just an unknown command, which [`plan_layers`] skips.
+    /// `//` line is just an unknown command, which `plan_layers` skips.
     pub fn parse_str(text: &str) -> Vec<ScriptCommand> {
         let mut out = Vec::new();
         for line in text.lines() {
@@ -746,7 +746,7 @@ impl Vfs {
     }
 
     /// Opens the install the way the game runs it: the packs and loose files of `data\` plus
-    /// the mods set with [`set_mod_options`] (none by default), in the order of [`plan_layers`].
+    /// the mods set with [`set_mod_options`] (none by default), in the order of `plan_layers`.
     ///
     /// Language packs (`local_XX*.pack`) are mounted only for one language: the override set
     /// with [`set_language_override`](super::set_language_override) if that language is
