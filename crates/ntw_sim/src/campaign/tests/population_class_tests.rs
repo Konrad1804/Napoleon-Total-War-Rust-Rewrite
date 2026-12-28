@@ -547,3 +547,26 @@ fn discontent_follows_unrest_and_risen_armies() {
     m.world.region_risen_armies.insert(RegionId(10), vec![ForceId(1000)]);
     assert_eq!(d(&m), -12, "a risen army");
 }
+
+/// rebelgov (`0x008EDF70` returns at once for an owner without a record, `0x008CEEF0` at `0x008EDF8C`):
+/// a region whose owner has no faction record keeps its stored factors through the round's refresh and
+/// the refresh of the region's sums, and its public-order read gives no class.
+#[test]
+fn an_owner_without_a_record_keeps_the_stored_factors() {
+    let mut m = ranked_model();
+    let ghost = FactionId(99);
+    assert!(!m.world.factions.contains_key(&ghost));
+    let stored = vec![PopulationClassState { war: 5, ..PopulationClassState::new("lower") }, PopulationClassState { war: -3, ..PopulationClassState::new("upper") }];
+    {
+        let reg = m.world.regions.get_mut(&RegionId(10)).unwrap();
+        reg.owner = ghost;
+        reg.class_bases = stored.clone();
+    }
+    m.refresh_population_factors();
+    assert_eq!(m.world.regions[&RegionId(10)].class_bases, stored, "the refresh leaves the region alone");
+    let reg = &m.world.regions[&RegionId(10)];
+    assert!(economy::public_order_factors(&m, RegionId(10)).is_empty(), "no faction, no governed class");
+    let set = economy::region_effect_set(&m, reg);
+    let input = super::super::population::FactorInputs::of(&m, reg, &set);
+    assert_eq!(super::super::population::refresh_class_sums(&m, reg, &input), stored, "the sums keep their stored values");
+}
