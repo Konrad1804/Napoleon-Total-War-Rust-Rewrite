@@ -1261,14 +1261,16 @@ impl CampaignModel {
     /// siege stays. The execute then searches again, as ours does in the walk. The pre-check's path is
     /// not reused: the order's start ([`Self::begin_order`]) can end the army's siege, which puts the
     /// besieged garrison's obstacle back (the zones skip a besieged garrison, `besieged_garrison`), so
-    /// the second search can differ.
+    /// the second search can differ. The search also fails when `to` is the army's own exact spot (the
+    /// start equal to the target, `0x00B17DD0`, traced in BACKLOG "Move order (recruitmarch2)"): the
+    /// refusal comes before the cancel, so the march and the siege stay.
     pub(crate) fn move_order(&mut self, character: CharacterId, to: (Fixed20, Fixed20)) -> Result<Walk, CommandError> {
         if let Some(navy) = self.force_of_kind(character, true)
             && let Some(port) = self.hostile_port_at(navy, to)
         {
             return self.port_order(character, navy, port, to);
         }
-        if self.moves_as_army(character) && self.plan_path_with(character, to, false).is_none() {
+        if self.moves_as_army(character) && (self.at_exact_spot(character, to) || self.plan_path_with(character, to, false).is_none()) {
             return Err(CommandError::NoPath);
         }
         self.walk(character, to, false)
@@ -1278,6 +1280,11 @@ impl CampaignModel {
     /// ([`Self::move_order`], [`Self::apply`]): he commands an army.
     fn moves_as_army(&self, character: CharacterId) -> bool {
         self.force_of_kind(character, false).is_some()
+    }
+
+    /// `character` stands exactly at `to`: the pre-check's search fails on a start equal to its target.
+    fn at_exact_spot(&self, character: CharacterId, to: (Fixed20, Fixed20)) -> bool {
+        self.world.characters.get(&character).is_some_and(|ch| ch.position == to)
     }
 
     /// A character's order to move towards `to`: the order starts ([`Self::begin_order`]: his army's
@@ -3008,4 +3015,78 @@ pub struct RecruitableUnit {
     pub unit_key: String,
     /// Its building flags ([`ENTRY_BUILDING_FLAGS`]); 0 = recruitable as far as the buildings go.
     pub flags: u32,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::campaign::tests::test_model;
+    use crate::campaign::world::StandingOrder;
+
+    const GENERAL: CharacterId = CharacterId(100);
+    const ARMY: ForceId = ForceId(1000);
+    const OTHER_ARMY: ForceId = ForceId(1001);
+    const BESIEGED: RegionId = RegionId(11);
+
+    fn at(x: i32, z: i32) -> (Fixed20, Fixed20) {
+        (Fixed20::from_int(x), Fixed20::from_int(z))
+    }
+
+    /// The shared test model with A's army standing on its commander's spot (0, 0).
+    fn standing_army() -> CampaignModel {
+        test_model()
+    }
+
+    /// A's army on a march: its commander's standing order to join army 1001.
+    fn army_on_march() -> CampaignModel {
+        let mut m = test_model();
+        m.world.standing_orders.insert(GENERAL, StandingOrder::JoinForce { into: OTHER_ARMY });
+        m
+    }
+
+    /// A's army besieging region 11 (B's), its siege turn started.
+    fn besieging_army() -> CampaignModel {
+        let mut m = test_model();
+        m.start_siege(ARMY, BESIEGED);
+        assert_eq!(m.besieged_region(ARMY), Some(BESIEGED));
+        m
+    }
+
+    /// A move to the army's own exact spot is refused before anything is cancelled: the march and the
+    /// siege stay (the pre-check's search fails on a start equal to its target).
+    #[test]
+    fn a_standing_army_refuses_a_move_to_its_own_spot() {
+        let mut m = standing_army();
+        assert_eq!(m.apply(CampaignCommand::MoveForce { force: ARMY, to: at(0, 0) }), Err(CommandError::NoPath));
+        assert_eq!(m.world.characters[&GENERAL].position, at(0, 0));
+    }
+
+    #[test]
+    fn a_marching_army_keeps_its_march_when_it_moves_to_its_own_spot() {
+        let mut m = army_on_march();
+        assert_eq!(m.apply(CampaignCommand::MoveForce { force: ARMY, to: at(0, 0) }), Err(CommandError::NoPath));
+        assert_eq!(m.world.standing_orders.get(&GENERAL), Some(&StandingOrder::JoinForce { into: OTHER_ARMY }));
+    }
+
+    #[test]
+    fn a_besieging_army_keeps_its_siege_when_it_moves_to_its_own_spot() {
+        let mut m = besieging_army();
+        assert_eq!(m.apply(CampaignCommand::MoveForce { force: ARMY, to: at(0, 0) }), Err(CommandError::NoPath));
+        assert_eq!(m.besieged_region(ARMY), Some(BESIEGED));
+    }
+
+    /// Only the exact spot is refused: a spot close by is still a move.
+    #[test]
+    fn a_move_to_a_spot_close_by_still_works() {
+        let mut m = besieging_army();
+        assert!(m.apply(CampaignCommand::MoveForce { force: ARMY, to: at(1, 0) }).is_ok());
+        assert_ne!(m.world.characters[&GENERAL].position, at(0, 0));
+    }
+
+    #[test]
+    fn a_march_is_ended_by_a_move_to_a_spot_close_by() {
+        let mut m = army_on_march();
+        assert!(m.apply(CampaignCommand::MoveForce { force: ARMY, to: at(1, 0) }).is_ok());
+        assert!(!m.world.standing_orders.contains_key(&GENERAL));
+    }
 }
