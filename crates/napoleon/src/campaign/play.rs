@@ -876,15 +876,16 @@ pub fn script_values_out(values: &[ntw_script::ScriptValue]) -> Vec<ntw_campaign
         .collect()
 }
 
-/// Removes the campaign when leaving the mode.
+/// Takes the campaign's display down when leaving the mode. The campaign itself is parked while a
+/// battle is fought (`super::park`), else dropped.
 pub fn leave(world: &mut World) {
-    world.remove_non_send::<CampaignSim>();
+    super::park::park_or_drop(world);
     // A movie playing in a HUD panel (the defeat movie when its OK quits) stops with the campaign.
     if let Some(stop) = world.remove_non_send::<super::hud::CampaignHud>().and_then(|mut h| h.stop_panel_movie()) {
         world.write_message(stop);
     }
     world.remove_resource::<MarkerAssets>();
-    world.remove_resource::<CampaignGround>();
+    world.remove_resource::<super::scene::SettlementWalls>();
 }
 
 #[cfg(test)]

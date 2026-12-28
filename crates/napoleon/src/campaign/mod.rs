@@ -20,6 +20,7 @@ mod arrows;
 mod camera;
 mod detail;
 mod hud;
+mod park;
 mod play;
 mod region_labels;
 mod scene;
@@ -74,6 +75,7 @@ impl Plugin for CampaignPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(OnEnter(GameMode::Campaign), scene::enter)
             .add_systems(OnExit(GameMode::Campaign), play::leave)
+            .add_plugins(park::plugin)
             .add_systems(
                 Update,
                 (

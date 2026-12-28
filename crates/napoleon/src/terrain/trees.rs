@@ -275,6 +275,7 @@ pub fn spawn_trees(
             Transform::default(),
             NoFrustumCulling,
             Name::new(format!("trees {texture}")),
+            DespawnOnExit(crate::GameMode::Battle),
         ));
     }
     info!("Battle map: {drawn} trees drawn as billboards");

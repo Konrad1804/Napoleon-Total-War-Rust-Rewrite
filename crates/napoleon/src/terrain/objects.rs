@@ -142,7 +142,7 @@ pub fn spawn_buildings(
         let transform = Transform::from_translation(origin)
             .with_rotation(Quat::from_rotation_y(-b.angle_radians()));
         commands
-            .spawn((transform, Visibility::default(), Name::new(format!("building {}", b.key))))
+            .spawn((transform, Visibility::default(), Name::new(format!("building {}", b.key)), DespawnOnExit(crate::GameMode::Battle)))
             .with_children(|c| {
                 for (mesh, material) in parts.iter() {
                     c.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone())));

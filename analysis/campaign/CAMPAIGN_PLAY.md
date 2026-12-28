@@ -23,6 +23,8 @@ stand-ins PLACEHOLDER / PROVISIONAL.
 cargo run -p napoleon -- --campaign eur_napoleon [--campaign-faction austria]
 cargo run -p napoleon -- --campaign x --campaign-save "<path to a .save>"     (read-only)
 harness: --screenshot shot.png [--campaign-demo] [--campaign-demo-move] [--campaign-end-turn N]
+park:    --screenshot shot.png --campaign-ui-click shot:before,parktest,shot:after  (a staged battle and back;
+         "Park test:" log lines; module docs of crates/napoleon/src/campaign/park.rs)
 tests:   cargo test -p ntw_campaign --release --test campaign_play -- --nocapture
 ```
 Controls (PROVISIONAL bindings): left click selects; right click (no drag) moves / attacks /

@@ -396,7 +396,9 @@ fn auto_screenshot(
     mut exit: MessageWriter<AppExit>,
 ) {
     let Some(mut shot) = shot else { return };
-    shot.secs += time.delta_secs();
+    // A frame that loads (a mode switch takes seconds) settles nothing: counted whole, it ended the
+    // program before the new mode's first `--campaign-ui-click` step.
+    shot.secs += time.delta_secs().min(0.5);
     let settle = match &clicks {
         Some(c) if !c.ids.is_empty() => {
             shot.secs = 0.0;

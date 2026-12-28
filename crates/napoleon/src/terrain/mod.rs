@@ -506,6 +506,7 @@ fn spawn_terrain(
             MeshMaterial3d(materials.add(material)),
             Transform::default(),
             Name::new(format!("terrain level {level}")),
+            DespawnOnExit(crate::GameMode::Battle),
         ));
         hole = hf.settings.world_width / 2.0;
     }
