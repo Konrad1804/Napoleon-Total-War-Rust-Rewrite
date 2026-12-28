@@ -240,7 +240,41 @@ Every seam the campaign has, in the order `CampaignSeams::chains` lists them
 | `campaign.victory_state` | Whether a human faction has won or lost | When a human faction's victory conditions are checked |
 | `residence.entry` | Who may go into a settlement or another force | When a character or army asks to enter a settlement or join a force |
 
-## 8. What is not supported yet
+## 8. Game limits
+
+The original's gameplay caps are data a mod can change. Put the rows in the `_kv_rules` table
+(`db\_kv_rules_tables\`, read through the merged reader). The exe never reads these keys, so they
+change nothing in the original. `ntw_sim/src/limits.rs` holds the defaults, and
+`ntw_data/src/kv.rs` (`game_limits`) reads the rows.
+
+| Key | Meaning | Default |
+|---|---|---|
+| `unit_scale_<i>` (list) | Unit-size steps: the scale of each step, a number above 0 | 0.25, 0.5, 0.75, 1.0 |
+| `max_land_units` | Land units per army, at any unit scale | 20 |
+| `max_naval_units_<i>` (list) | Ships per fleet, by unit-size index | 6, 8, 10, 20 |
+| `custom_battle_funds_land_<i>` (list) | Custom battle funds by army size | 5000, 10000, 14000 |
+| `custom_battle_funds_naval_<i>` (list) | Custom battle funds by fleet size | 5000, 14000, 24000 |
+| `max_reinforcement_units` | Reinforcement units an army brings onto the field | 20 |
+| `max_residence_characters` | Characters without a force one settlement holds | 20 |
+| `max_recruitment_queue` | Items one recruitment queue holds | 10 |
+| `max_road_level` | The highest road level (level `n` costs `road_level_<n>_action_point_cost`) | 3 |
+| `max_children` | Children a family member has | 4 |
+
+**List keys.** A list is written as `<key>_0`, `<key>_1`, `<key>_2`, and so on, one row per index.
+The reader goes up to the highest index present:
+
+- A missing entry below the highest index keeps the original's value at that index. A mod ships
+  only the entries it changes or appends.
+- An entry past the original's list is appended. A run of missing entries past the original's end
+  repeats the entry before it (with a warning).
+- An unusable value (a number out of range, for example a unit scale of 0 or below) keeps the
+  original's value, with a warning.
+- Indices above 1023 are ignored, with one warning per list.
+- A naval index past the list takes the list's last entry.
+
+A single-value key with an unusable value (below 1, for a count) keeps its default, with a warning.
+
+## 9. What is not supported yet
 
 - A DB editor, a pack editor and a campaign map editor (planned, BACKLOG section 11).
 - Lua rule scripts (planned).
