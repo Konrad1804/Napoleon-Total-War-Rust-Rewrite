@@ -956,3 +956,63 @@ fn a_rule_naming_a_force_twice_or_an_unknown_force_ends_the_expulsion() {
     assert_eq!(run(1000), (pos(7, 7), 2), "moved once; named again: over");
     assert_eq!(run(4242), (pos(0, 0), 1), "no such force: over, no one moved");
 }
+
+/// The expulsion recomputes a faction's sight once and then adds only the moved commanders' discs:
+/// after every move the shroud must hold exactly what recomputing everything after each placed
+/// force gave. Two factions, a garrison, field armies and a navy carrying an army, on shrouds that
+/// start empty (so the old places of the forces not yet moved count).
+#[test]
+fn the_shroud_after_each_expelled_force_is_that_of_a_whole_refresh_per_placement() {
+    use crate::campaign::visibility::{CellSet, Shroud, SightGrid};
+    use std::collections::BTreeMap;
+
+    let mut m = terrain_model(true);
+    m.world.regions.insert(RegionId(14), region(14, C, 1000, 0));
+    set_details(&mut m, C, Some(14), false);
+    m.world.relationships.insert((A, C), Relationship { military_access_turns: 2, ..Default::default() });
+    add_army(&mut m, 104, A, fpos(6.5, 2.5));
+    add_army(&mut m, 105, C, fpos(8.5, 0.5));
+    add_army(&mut m, 106, C, fpos(5.5, 3.5));
+    let aboard = add_army(&mut m, 107, A, fpos(9.5, 1.5));
+    m.world.embarked.insert(aboard, ForceId(1003));
+    m.world.sight_grid = Some(SightGrid::centred(128, 128, 128));
+    let empty = CellSet::new(128, 128);
+    for f in [A, C] {
+        m.world.shrouds.insert(f, Shroud { explored: empty.clone(), visible: empty.clone(), hidden: empty.clone(), active: true });
+    }
+    let rules = Arc::make_mut(&mut m.rules);
+    // The carried General sees far past every other source, so his disc counts after the sail.
+    rules.agent_sight.insert("General".into(), 4);
+    rules.agent_sight.insert("admiral".into(), 2);
+    m.world.sight_radius.clear();
+    m.world.sight_radius.insert(CharacterId(107), 30.0);
+
+    // The reference: at each question, whatever a placement just before made visible is added.
+    // (expected per faction, whether the force named last was placed, placements per faction)
+    type Seen = (BTreeMap<FactionId, CellSet>, bool, BTreeMap<FactionId, usize>);
+    let seen: Arc<std::sync::Mutex<Seen>> = Arc::default();
+    let log = seen.clone();
+    let check: Maker<RegionExpulsion> = Arc::new(move |original| {
+        let log = log.clone();
+        Arc::new(move |m: &CampaignModel, f: FactionId, r: RegionId, done: &[ForceId], w: &mut _| {
+            let (expected, placed, count) = &mut *log.lock().unwrap();
+            if std::mem::take(placed) {
+                let whole = m.compute_visible(f).unwrap();
+                expected.entry(f).or_insert_with(|| CellSet::new(128, 128)).union_with(&whole);
+                *count.entry(f).or_default() += 1;
+            }
+            for (g, s) in &m.world.shrouds {
+                let want = expected.get(g).cloned().unwrap_or_else(|| CellSet::new(128, 128));
+                assert!(s.visible == want && s.explored == want, "faction {g:?} after {done:?}");
+            }
+            let next = original(m, f, r, done, w);
+            *placed = next.as_ref().is_some_and(|e| e.to.is_some());
+            next
+        })
+    });
+    Arc::make_mut(&mut m.rules).seams.region_expulsion.apply("test.check", &check);
+    assert!(m.transfer_region(RegionId(12), B, &mut Vec::new()));
+    let count = seen.lock().unwrap().2.clone();
+    assert_eq!(count, BTreeMap::from([(A, 3), (C, 2)]), "several placements for each faction");
+    assert_eq!(at(&m, 107), at(&m, 103), "the carried army went with its navy");
+}

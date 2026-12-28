@@ -765,8 +765,35 @@ impl CampaignModel {
     pub(crate) fn set_down(&mut self, character: CharacterId) {
         let Some(faction) = self.world.characters.get(&character).map(|c| c.faction) else { return };
         self.refresh_shroud(faction, false);
+        self.finish_set_down(character);
+    }
+
+    /// The steps of [`Self::set_down`] after the sight: the zones of control and the hidden flag.
+    fn finish_set_down(&mut self, character: CharacterId) {
         self.rebuild_moved_zones(character);
         self.update_hidden(character);
+    }
+
+    /// [`Self::place_character`] for one of several placements in a row (the region expulsion):
+    /// `refreshed` names the faction whose whole sight was recomputed by an earlier placement of the
+    /// run, with only placements of its own characters since. A character of that faction adds just
+    /// the sight of those who moved (him and the commanders of the armies he carries), which leaves
+    /// the same cells as recomputing everything; anyone else is set down in full. Updates `refreshed`.
+    pub(crate) fn place_character_in_run(&mut self, character: CharacterId, pos: (Fixed20, Fixed20), refreshed: &mut Option<FactionId>) {
+        let Some(faction) = self.world.characters.get(&character).map(|c| c.faction) else { return };
+        self.end_character_raids(character);
+        self.relocate(character, pos);
+        if *refreshed == Some(faction) {
+            let mut moved = vec![character];
+            if let Some(navy) = self.force_of(character) {
+                moved.extend(self.passengers_of(navy).into_iter().filter_map(|a| self.world.forces.get(&a)?.commander));
+            }
+            self.add_moved_sight(faction, &moved);
+        } else {
+            self.refresh_shroud(faction, false);
+            *refreshed = Some(faction);
+        }
+        self.finish_set_down(character);
     }
 
     /// Places `character` at `pos`: the exe's placement `0x0096C8D0` (CONFIRMED by disassembly). It
