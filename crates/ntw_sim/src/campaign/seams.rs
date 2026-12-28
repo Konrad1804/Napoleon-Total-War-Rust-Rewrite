@@ -43,6 +43,9 @@
 //!   ([`super::ambush::ambush_springs`]).
 //! - [`VICTORY_STATE`]: whether a human faction has won or lost by its victory conditions
 //!   ([`super::outcome::victory_state_original`]).
+//! - [`RESIDENCE_ENTRY`]: who may go into a settlement or another force: the room for an army or a
+//!   character in a settlement and the exchange fit of two forces ([`EntryRequest`],
+//!   [`super::commands::residence_entry_original`]).
 
 use std::sync::Arc;
 
@@ -107,6 +110,8 @@ pub const PORT_ARRIVAL: &str = "port.arrival";
 pub const VICTORY_STATE: &str = "campaign.victory_state";
 /// Seam key of whether a hidden force springs an ambush ([`AmbushSpring`]).
 pub const AMBUSH_SPRING: &str = "ambush.spring";
+/// Seam key of who may go into a settlement or another force ([`ResidenceEntry`]).
+pub const RESIDENCE_ENTRY: &str = "residence.entry";
 
 /// A region's population after one round of growth: given the model, the region, its population, its
 /// population state and its classes after the round's passes (the region's stored [`Region::class_bases`] at
@@ -234,6 +239,40 @@ pub type PortArrivalRule = dyn Fn(&CampaignModel, ForceId, RegionId, usize) -> P
 /// enemy whose zone the walk enters, in the walk's order ([`CampaignModel::ambush_on_walk`]); a no lets
 /// the walk go on. The original's is [`super::ambush::ambush_springs`]. A query: it changes no state.
 pub type AmbushSpring = dyn Fn(&CampaignModel, CharacterId, CharacterId) -> bool + Send + Sync;
+
+/// What [`ResidenceEntry`] is asked: may this go in there?
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntryRequest {
+    /// The army `force` into `region`'s settlement, as its garrison or to join the one inside
+    /// ([`CampaignModel::army_may_enter`]).
+    Army {
+        /// The army going in.
+        force: ForceId,
+        /// Whose settlement.
+        region: RegionId,
+    },
+    /// The character without a force into `region`'s settlement ([`CampaignModel::may_reside`]).
+    Character {
+        /// The character going in.
+        character: CharacterId,
+        /// Whose settlement.
+        region: RegionId,
+    },
+    /// The force `giver` handing its units over to `receiver`, the exchange fit (a force arriving
+    /// at another of its faction, a commander joining a force).
+    Exchange {
+        /// The force handing over its units.
+        giver: ForceId,
+        /// The force taking them.
+        receiver: ForceId,
+    },
+}
+
+/// Whether what an [`EntryRequest`] names may go in: given the model and the request, true for yes.
+/// Asked when an order is checked, when an arrival is carried out and when the agent actions are
+/// listed. The original's is [`super::commands::residence_entry_original`]. A query: it changes no
+/// state.
+pub type ResidenceEntry = dyn Fn(&CampaignModel, EntryRequest) -> bool + Send + Sync;
 /// Whether a human faction has won or lost by its victory conditions ([`VictoryState`]): given the model
 /// (it changes state: the faction's [`World::victory_conditions`](super::World::victory_conditions) record)
 /// and the faction, the state; the events it posts (the conditions met or failed, the `campaign_won`
@@ -289,6 +328,8 @@ pub struct CampaignSeams {
     pub ambush_spring: Seam<AmbushSpring>,
     /// [`VICTORY_STATE`].
     pub victory_state: Seam<VictoryStateRule>,
+    /// [`RESIDENCE_ENTRY`].
+    pub residence_entry: Seam<ResidenceEntry>,
 }
 
 impl Default for CampaignSeams {
@@ -331,6 +372,7 @@ impl Default for CampaignSeams {
             victory_state: Seam::original(Arc::new(|m: &mut CampaignModel, f: FactionId, e: &mut Vec<CampaignEvent>, _: &mut ModWrites| {
                 super::outcome::victory_state_original(m, f, e)
             })),
+            residence_entry: Seam::original(Arc::new(super::commands::residence_entry_original)),
         }
     }
 }
@@ -338,7 +380,7 @@ impl Default for CampaignSeams {
 impl CampaignSeams {
     /// Every seam's key and implementation chain, in a fixed order (for the multiplayer handshake
     /// and the log).
-    pub fn chains(&self) -> [(&'static str, &[String]); 22] {
+    pub fn chains(&self) -> [(&'static str, &[String]); 23] {
         [
             (POPULATION_GROW, self.population_grow.chain()),
             (POPULATION_CLASS_ROUND, self.population_class_round.chain()),
@@ -362,6 +404,7 @@ impl CampaignSeams {
             (PORT_ARRIVAL, self.port_arrival.chain()),
             (AMBUSH_SPRING, self.ambush_spring.chain()),
             (VICTORY_STATE, self.victory_state.chain()),
+            (RESIDENCE_ENTRY, self.residence_entry.chain()),
         ]
     }
 }
@@ -415,6 +458,8 @@ pub struct CampaignRuleRegistry {
     pub ambush_spring: SeamRegistry<AmbushSpring>,
     /// [`VICTORY_STATE`] implementations.
     pub victory_state: SeamRegistry<VictoryStateRule>,
+    /// [`RESIDENCE_ENTRY`] implementations.
+    pub residence_entry: SeamRegistry<ResidenceEntry>,
 }
 
 impl CampaignRuleRegistry {
@@ -447,6 +492,7 @@ impl CampaignRuleRegistry {
                 PORT_ARRIVAL => self.port_arrival.apply(&mut seams.port_arrival, key),
                 AMBUSH_SPRING => self.ambush_spring.apply(&mut seams.ambush_spring, key),
                 VICTORY_STATE => self.victory_state.apply(&mut seams.victory_state, key),
+                RESIDENCE_ENTRY => self.residence_entry.apply(&mut seams.residence_entry, key),
                 _ => {
                     warnings.push(format!("rule seam {seam}: no such seam; {key} is ignored"));
                     continue;
@@ -540,6 +586,7 @@ mod tests {
                 (PORT_ARRIVAL, &original[..]),
                 (AMBUSH_SPRING, &original[..]),
                 (VICTORY_STATE, &original[..]),
+                (RESIDENCE_ENTRY, &original[..]),
             ]
         );
         // The round end through the seam gives exactly what the original's function gives.
