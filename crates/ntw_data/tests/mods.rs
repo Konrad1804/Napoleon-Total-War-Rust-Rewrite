@@ -445,7 +445,21 @@ type Rows = &'static [(&'static str, f32)];
 /// The example mods in the repo's `example_mods/` folder (its README says how to add one): the
 /// mod's folder name, its table, and the rows its table file holds. The values are our own.
 const EXAMPLE_MODS: &[(&str, &str, Rows)] =
-    &[("gentle_morale", "_kv_morale", &[("charge_bonus", 7.0), ("waver_base_timeout", 45.0)])];
+    &[
+        ("gentle_morale", "_kv_morale", &[("charge_bonus", 7.0), ("waver_base_timeout", 45.0)]),
+        (
+            "long_battles",
+            "_kv_fatigue",
+            &[
+                ("threshold_active", 200.0),
+                ("threshold_winded", 400.0),
+                ("threshold_tired", 600.0),
+                ("threshold_very_tired", 800.0),
+                ("threshold_exhausted", 1000.0),
+                ("threshold_max", 1200.0),
+            ],
+        ),
+    ];
 
 /// A key-value table file (`_kv_morale` and friends): string key, float value.
 fn kv(rows: &[(&str, f32)]) -> Vec<u8> {

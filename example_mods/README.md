@@ -6,6 +6,7 @@ at the same paths as in the game's packs. The numbers are our own.
 | mod | what it changes |
 |---|---|
 | `gentle_morale` | two rows of `_kv_morale`: `charge_bonus`, `waver_base_timeout` |
+| `long_battles` | six rows of `_kv_fatigue`: the `threshold_*` values from `threshold_active` up to `threshold_max`, all higher and in rising order. Soldiers pass into each tired state later, so a battle wears them down more slowly |
 
 ## Try one
 
