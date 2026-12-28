@@ -50,6 +50,9 @@ fn row<T: DbRecord>(tag: &str) -> Vec<DbValue> {
         .iter()
         .enumerate()
         .map(|(i, f)| match f.ty {
+            // `units` #2 / #3 (category, class) must be known keys, or the row is dropped (`drop_malformed_units`).
+            FieldType::Str if T::TABLE == "units" && i == 2 => DbValue::Str("infantry".into()),
+            FieldType::Str if T::TABLE == "units" && i == 3 => DbValue::Str("infantry_line".into()),
             FieldType::Str => DbValue::Str(format!("{tag}{i}")),
             FieldType::OptStr => DbValue::OptStr(None),
             FieldType::Bool => DbValue::Bool(false),

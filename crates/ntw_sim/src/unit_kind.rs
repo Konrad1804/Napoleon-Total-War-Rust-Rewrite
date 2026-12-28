@@ -10,8 +10,8 @@
 //!
 //! Every rule that reads a category or class code calls [`category`] / [`class_code`]. The game data
 //! carries the key lists (`unit_category`, `unit_class`): a key the data uses but the original's
-//! chain does not know gets the exe's fallback, and the DB loader reports it once
-//! ([`unknown_categories`]). The saved regiment-name lists (`ntw_campaign::regiments`) are keyed by
+//! chain does not know gets the exe's fallback here. The DB loader does not build a `units` row with
+//! such a category at all (`ntw_data`'s `drop_malformed_units`, `0x00EDC000`). The saved regiment-name lists (`ntw_campaign::regiments`) are keyed by
 //! these class codes too (`0x00880670`).
 
 /// A unit category: the original's code (`UNIT_RECORD` +0x1C) and the behaviour every rule keys on.
@@ -197,18 +197,6 @@ pub fn class_code(key: &str) -> u8 {
     ORIGINAL_CLASSES.iter().position(|c| *c == key).map_or(0, |i| i as u8)
 }
 
-/// The category keys of `keys` that the original's chain does not know (they count as artillery),
-/// each once, in first-seen order: what the DB loader reports.
-pub fn unknown_categories<'a>(keys: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
-    let mut out: Vec<&str> = Vec::new();
-    for k in keys {
-        if Category::of_key(k).is_none() && !out.contains(&k) {
-            out.push(k);
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -254,7 +242,6 @@ mod tests {
         assert_eq!(class_code("infantry_line"), 0x12);
         assert_eq!(class_code("naval_transport"), 0x2D);
         assert_eq!(class_code("samurai_archers"), 0, "unknown: 0, as the exe");
-        assert_eq!(unknown_categories(["infantry", "ashigaru", "cavalry", "ashigaru", "samurai"]), ["ashigaru", "samurai"]);
     }
 
     /// The range class by category code is the 13-entry `i32` table (4 bytes per entry) that the ctor

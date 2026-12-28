@@ -313,11 +313,48 @@ pub(crate) fn drop_units_with_unknown_resource(
     vfs: &Vfs,
     warnings: &mut Vec<String>,
 ) -> Result<Table<UnitRecord>, DataError> {
+    let units = drop_malformed_units(units, warnings);
     if !units.iter().any(|u| u.recruitment_scope.as_deref().is_some_and(|s| !s.is_empty())) {
         return Ok(units);
     }
     let resources = load_table::<crate::campaign::RegionUnitResourceRecord>(vfs, warnings)?;
     Ok(drop_units_naming_unknown(units, &resources, warnings))
+}
+
+/// The units row builder's shape checks (`0x00EDC000`, the same loop as the resource check): a row whose
+/// name (#1), category (#2) or class (#3) is null, or whose category the original's chain does not know
+/// (`ntw_sim::unit_kind::Category::of_key`), is not built. A null string is the empty string, as #14 is.
+/// One warning per dropped row. Vanilla rows are expected to pass (not checked against the install here).
+///
+/// Not checked yet: the class against the merged `unit_class` key list. The original's class chain is
+/// known (`ntw_sim::unit_kind::ORIGINAL_CLASSES`), but the list a mod adds to is not read by the loader,
+/// so every non-empty class is kept here (BACKLOG §0, "a null on-screen name and an unknown unit_class").
+pub(crate) fn drop_malformed_units(units: Table<UnitRecord>, warnings: &mut Vec<String>) -> Table<UnitRecord> {
+    use ntw_sim::unit_kind::Category;
+    fn fault(u: &UnitRecord) -> Option<String> {
+        if u.dev_name.is_empty() {
+            Some("its name is null".into())
+        } else if u.category.is_empty() {
+            Some("its category is null".into())
+        } else if u.unit_class.is_empty() {
+            Some("its class is null".into())
+        } else if Category::of_key(&u.category).is_none() {
+            Some(format!("its category {:?} is not one of the original's", u.category))
+        } else {
+            None
+        }
+    }
+    if !units.iter().any(|u| fault(u).is_some()) {
+        return units;
+    }
+    let mut kept = Vec::with_capacity(units.len());
+    for u in units.iter() {
+        match fault(u) {
+            Some(why) => warnings.push(format!("units: {:?} dropped: {why}, as the original's loader drops it (0x00EDC000)", u.key)),
+            None => kept.push(u.clone()),
+        }
+    }
+    Table::from_rows(units.version(), kept)
 }
 
 /// [`drop_units_with_unknown_resource`] against a loaded `region_unit_resources`.
@@ -630,14 +667,10 @@ impl GameDatabase {
         // checked against the campaign's own `region_unit_resources` so that table is read once.
         // Two statements: the warnings are borrowed once each.
         let units = load_table_unchecked::<UnitRecord>(vfs.vfs, &mut vfs.warnings.borrow_mut())?;
+        let units = drop_malformed_units(units, &mut vfs.warnings.borrow_mut());
         let units = drop_units_naming_unknown(units, &campaign.region_unit_resources, &mut vfs.warnings.borrow_mut());
         // Only pictures depend on it.
         let unit_pictures = UnitPictures::load(vfs.vfs, &mut vfs.warnings.borrow_mut())?;
-        // A category the original's compare chain does not know counts as artillery (`ntw_sim::unit_kind`):
-        // reported once per load.
-        for key in ntw_sim::unit_kind::unknown_categories(units.iter().map(|u| u.category.as_str())) {
-            ld.warnings.borrow_mut().push(format!("units: category {key:?} is not one of the original's; its units count as artillery (0x00EED2B0)"));
-        }
         // `units` #9 divides a recruit's march to its commander (`0x00B41F60`); the original has no
         // guard, the model reads a value below 1 as 1 (`UnitRules::travel_speed`): reported once per load.
         let slow: Vec<&str> = units.iter().filter(|u| u.unknown_44 < 1).map(|u| u.key.as_str()).collect();
@@ -1250,6 +1283,40 @@ mod tests {
         let same = drop_units_naming_unknown(kept.clone(), &resources, &mut none);
         assert!(none.is_empty());
         assert_eq!(same.len(), 3);
+    }
+
+    /// `0x00EDC000`'s shape checks: a row with a null name, category or class (an empty string), or a
+    /// category the original's chain does not know, is left out with one warning per row. A made-up
+    /// mod class is kept (the class is not checked against the merged key list yet).
+    #[test]
+    fn a_unit_with_a_null_or_unknown_name_class_or_category_is_dropped_with_a_warning() {
+        let unit = |key: &str, name: &str, category: &str, class: &str| UnitRecord {
+            key: key.into(),
+            dev_name: name.into(),
+            category: category.into(),
+            unit_class: class.into(),
+            ..Default::default()
+        };
+        let units = Table::from_rows(7, vec![
+            unit("good", "Good", "infantry", "infantry_line"),
+            unit("no_name", "", "infantry", "infantry_line"),
+            unit("no_category", "No category", "", "infantry_line"),
+            unit("no_class", "No class", "cavalry", ""),
+            unit("odd_category", "Odd", "ashigaru", "infantry_line"),
+            unit("mod_class", "Mod", "infantry", "samurai_archers"),
+        ]);
+        let mut warnings = Vec::new();
+        let kept = drop_malformed_units(units.clone(), &mut warnings);
+        assert_eq!(kept.iter().map(|u| u.key.as_str()).collect::<Vec<_>>(), ["good", "mod_class"]);
+        assert_eq!(kept.version(), 7);
+        assert_eq!(warnings.len(), 4, "{warnings:?}");
+        for (key, why) in [("no_name", "name is null"), ("no_category", "category is null"), ("no_class", "class is null"), ("odd_category", "\"ashigaru\"")] {
+            assert!(warnings.iter().any(|w| w.contains(&format!("{key:?}")) && w.contains(why)), "{key}: {warnings:?}");
+        }
+        // Nothing to drop: the table comes back as it is, with no warning.
+        let mut none = Vec::new();
+        assert_eq!(drop_malformed_units(kept, &mut none).len(), 2);
+        assert!(none.is_empty());
     }
 
     #[test]

@@ -69,6 +69,9 @@ fn units(rows: &[(&str, &str)]) -> Vec<u8> {
                 .map(|(i, f)| match (i, f.ty) {
                     (0, _) => DbValue::Str((*key).into()),
                     (1, _) => DbValue::Str((*name).into()),
+                    // A known category and class: a row with a null one is dropped (`drop_malformed_units`).
+                    (2, _) => DbValue::Str("infantry".into()),
+                    (3, _) => DbValue::Str("infantry_line".into()),
                     (_, FieldType::Str) => DbValue::Str(String::new()),
                     (_, FieldType::OptStr) => DbValue::OptStr(None),
                     (_, FieldType::Bool) => DbValue::Bool(false),
