@@ -20,6 +20,7 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use ntw_script::ScriptHost;
+use ntw_sim::campaign::agents::knows_character;
 use ntw_sim::campaign::outcome::OutcomeMovie;
 use ntw_sim::campaign::{CampaignCommand, CampaignEvent, CampaignModel, Character, CharacterId, CharacterKind, FactionId, ForceId, RegionId};
 use ntw_sim::fixed::Fixed20;
@@ -307,6 +308,22 @@ fn marked(characters: &BTreeMap<CharacterId, Character>, id: CharacterId) -> Opt
     characters.get(&id).filter(|c| c.on_map())
 }
 
+/// Whether the player sees any of a walk (logic x, z), so it is animated; otherwise the marker snaps.
+/// Each leg is tested every `step` map units, so a leg crossing sight between two waypoints counts.
+/// A walk only partly in sight is animated as a whole. PROVISIONAL (presentation only): ours, tested
+/// against the sight the player has when the marker is updated, not the sight during the AI's turn.
+fn walk_seen(path: &[(f32, f32)], step: f32, seen: impl Fn((f32, f32)) -> bool) -> bool {
+    path.first().is_some_and(|&p| seen(p))
+        || path.windows(2).any(|w| {
+            let (a, b) = (w[0], w[1]);
+            let n = ((b.0 - a.0).hypot(b.1 - a.1) / step).ceil().max(1.0) as u32;
+            (1..=n).any(|i| {
+                let t = i as f32 / n as f32;
+                seen((a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t))
+            })
+        })
+}
+
 /// Animation speed in map units per second. PLACEHOLDER (presentation only).
 const WALK_SPEED: f32 = 25.0;
 
@@ -355,6 +372,9 @@ pub fn sync_markers(
     }
     let moves = std::mem::take(&mut sim.moves);
     let m = sim.model();
+    let human = m.faction_by_key(sim.human()).map(|f| f.id);
+    // Half a sight cell; without a grid everything is in sight and the step does not matter.
+    let step = m.world.sight_grid.map_or(1.0, |g| g.cell * 0.5);
     let navies: HashMap<CharacterId, bool> =
         m.world.forces.values().filter_map(|f| f.commander.map(|c| (c, f.is_navy))).collect();
     let mut seen = std::collections::HashSet::new();
@@ -369,9 +389,18 @@ pub fn sync_markers(
         let (x, z) = (ch.position.0.to_f32(), ch.position.1.to_f32());
         let target = ground_pos(&ground, x, z, lift);
         if let Some(path) = moves.get(&ch.id) {
-            let mut pts: Vec<Vec3> = path.iter().map(|&(px, pz)| ground_pos(&ground, px, pz, lift)).collect();
-            end_at(&mut pts, target);
-            commands.entity(e).insert(MoveAnimation { path: pts, done: 0.0 });
+            // The player's own walks always show; another's only where the player sees him.
+            let shown = human.is_none_or(|h| {
+                h == ch.faction || (knows_character(&m, h, ch.id) && walk_seen(path, step, |p| m.sees(h, p)))
+            });
+            if shown {
+                let mut pts: Vec<Vec3> = path.iter().map(|&(px, pz)| ground_pos(&ground, px, pz, lift)).collect();
+                end_at(&mut pts, target);
+                commands.entity(e).insert(MoveAnimation { path: pts, done: 0.0 });
+            } else {
+                commands.entity(e).remove::<MoveAnimation>();
+                tf.translation = target;
+            }
         } else if let Some(mut anim) = anim {
             // Relocated during a running walk without a new move: the walk still ends where he is. Tested
             // before the write, so a walk that ends there already is not marked changed.
@@ -891,6 +920,17 @@ pub fn leave(world: &mut World) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_walk_is_shown_only_when_part_of_it_is_in_sight() {
+        let path = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)];
+        assert!(!walk_seen(&path, 1.0, |_| false), "all in the fog");
+        assert!(walk_seen(&path, 1.0, |p| p == (0.0, 0.0)), "leaves sight");
+        assert!(walk_seen(&path, 1.0, |p| p == (10.0, 10.0)), "enters sight");
+        assert!(walk_seen(&path, 1.0, |p| p.0 == 10.0 && (4.0..6.0).contains(&p.1)), "crosses sight between waypoints");
+        assert!(!walk_seen(&path, 1.0, |p| p.0 > 11.0), "sight elsewhere");
+        assert!(!walk_seen(&[], 1.0, |_| true));
+    }
 
     /// A display's `Local` outlives a campaign session: leaving one without a command (generation 0)
     /// and opening the next (generation 0 again) must still look at the new model once. Under the
