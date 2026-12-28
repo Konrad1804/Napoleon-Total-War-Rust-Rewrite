@@ -252,6 +252,7 @@ fn mod_state_round_trips() {
         (ModKey::new("another_mod", ModScope::Campaign, "era"), ModValue::Text("meiji".into())),
         (ModKey::new("another_mod", ModScope::Character(CharacterId(-5)), "list"), ModValue::List(vec![ModValue::Bool(true), ModValue::List(Vec::new())])),
         (ModKey::new("another_mod", ModScope::Force(ForceId(u32::MAX)), "x"), ModValue::Float(-1.0e300)),
+        (ModKey::new("another_mod", ModScope::Unit(ntw_sim::campaign::ids::UnitId(i32::MIN)), "veteran"), ModValue::Bool(true)),
     ];
     for (k, v) in values.clone() {
         model.mod_state.set(k, v);
