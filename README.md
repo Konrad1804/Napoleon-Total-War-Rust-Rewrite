@@ -84,7 +84,7 @@ For reverse-engineering work, which is most of the backlog, you also need this s
 cargo run -p napoleon
 ```
 
-This plays the intro movies and opens the main menu. Add `--release` for full speed; debug builds stay playable.
+This plays the intro movies and opens the main menu. For full speed, run `cargo run -p napoleon --release`; debug builds stay playable.
 
 Linux setup, where the original game is found, the user folder, logs and every command-line switch are in [`docs/BUILDING_AND_RUNNING.md`](docs/BUILDING_AND_RUNNING.md).
 
