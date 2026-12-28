@@ -298,7 +298,7 @@ needs a refit later. Vanilla runs the original's 1:1 rule. Code: `ntw_sim::seam`
   vanilla state only through `ModWrites` into `ModState`, which is saved and hashed; it never writes the
   model's own fields, so vanilla's results stay the original's.
 - **Mod-owned state:** `CampaignModel::mod_state` (`ModState`): values (`Bool`, `Int`, `Float`, `Text`,
-  `List`) by `ModKey { owner, scope, name }`, scope = campaign, faction, region, character or force, in a
+  `List`) by `ModKey { owner, scope, name }`, scope = campaign, faction, region, character, force or unit (a unit by its stable `UnitId`, so it follows the unit across forces), in a
   `BTreeMap`. Saved in our own save (missing in an older save: empty), never capped; not written to the
   original's `.save` format (tools only). A rule never writes the model's mod state itself: it returns its
   changes in `ModWrites`, which the caller applies in order when the rule runs for real (the round end:
