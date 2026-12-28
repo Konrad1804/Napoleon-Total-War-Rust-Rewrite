@@ -64,8 +64,9 @@ adding files to that folder:
   holds that row. A later file's row with the same key replaces it only under the table's
   replacement rule (PROVISIONAL: MOD_LOADING.md section 3). A key that appears twice in one file
   keeps both rows, as before mods.
-- An **additive** file (for example `db\units_tables\my_mod`) adds rows. A `bob_` file is merged the
-  same way (`crates/ntw_formats/src/db_folder.rs`).
+- An **additive** file (for example `db\units_tables\my_mod`) adds rows. A `bob_` file adds rows the
+  same way, and at the same priority (the same layer) its row also replaces the row of a file that is
+  not `bob_` (`Vfs::db_row_replaces`, `crates/ntw_formats/src/db_folder.rs`).
 - Some tables are keyed on their first two columns together (`COLUMN_0_1_KEYED_TABLES` in the same
   file, 16 tables). A row replaces another only when both columns match.
 
@@ -81,8 +82,9 @@ Code never names a `db\..._tables` path itself. Everything goes through the merg
 ## 4. Loose files and material descriptions
 
 A loose file is a file on disk, not in a pack. The engine mounts loose folders through the same
-file system, so a mod folder can hold any game file. The one format a modder writes that is read
-this way today is the **material description**: one text file per material, `materials\<key>.toml`
+file system, so a mod folder can hold any game file. Two hand-written formats are read this way
+today: the **open campaign map text files** (section 5) and the **material description**: one text
+file per material, `materials\<key>.toml`
 (`crates/ntw_formats/src/material.rs`, DESIGN.md section 3.7.2). A new key adds a material. A
 key that matches a game file replaces that whole description.
 
@@ -185,12 +187,12 @@ use ntw_sim::campaign::world::{CampaignModel, PopulationClassState, Region};
 use ntw_sim::seam::Maker;
 
 // Extend the original growth rule: call the rule before this one, then change its result.
-let extend: Maker<PopulationGrow> = Arc::new(|prev| {
+let extend: Maker<PopulationGrow> = Arc::new(|prev: Arc<PopulationGrow>| {
     Arc::new(move |m: &CampaignModel, r: &Region, pop: u32, s: &PopulationState,
                    c: &[PopulationClassState], w: &mut ModWrites| {
         let (grown, next) = prev(m, r, pop, s, c, w);
         (grown + 1, next)
-    })
+    }) as Arc<PopulationGrow>
 });
 // Registered once, at start-up; `false` if the key is already taken.
 registry.population_grow.register("my_mod.grow", extend);
