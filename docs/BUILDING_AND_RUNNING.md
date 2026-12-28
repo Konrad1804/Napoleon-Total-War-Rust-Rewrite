@@ -38,19 +38,18 @@ The game reads its data from the `data` folder inside the install:
 
 ## Where NapoleonRust keeps its files
 
-- **Its own user folder** is `%APPDATA%\NapoleonRust`, or the folder in `NAPOLEONRUST_USER_DIR` if that is set. Inside it:
+- **Its own user folder** is `%APPDATA%\NapoleonRust` on Windows and `$XDG_DATA_HOME/NapoleonRust` (usually `~/.local/share/NapoleonRust`) on Linux, or the folder in `NAPOLEONRUST_USER_DIR` if that is set. Inside it:
   - `save_games\` holds campaign saves (`.save`), named from the save panel;
   - `scripts\` holds its copy of the preferences, which seeds from the original's file on first run;
   - `language.txt` (optional) sets the text language, for example `FR`;
   - `replays\`, `battle_preferences\` and `army_setups\` hold their files when those are used.
 - **The original game's folder** is `%APPDATA%\The Creative Assembly\Napoleon`. NapoleonRust only reads it, for the original settings and `user.script.txt`.
 - **Mods** are read from a `mods` folder next to the program (`--mods <folder>` to choose another). A `load_order.txt` in that folder sets the order.
-- **Linux:** `APPDATA` is not set there, so set `NAPOLEONRUST_USER_DIR` to choose the user folder. Without it, saves cannot be written and the preferences start at their defaults.
 - **Windows-only parts:** the original's campaign unlock value (read from the registry), the Windows speaker setup, and the `%APPDATA%` folders above.
 
 ## Logs
 
-The game prints to the console. There is no log file and no crash report yet. Warnings and errors (including script errors, which start with `ERROR`) show at the default level. For more detail, set `RUST_LOG=debug` before starting.
+The game prints to the console and writes the same lines to a log file per run in `logs/` in the user folder; the newest five are kept. A crash writes a report to `crashes/` there, with user names taken out of the usual home paths; look through it before you share it. Nothing is ever sent anywhere. Warnings and errors (including script errors, which start with `ERROR`) show at the default level. For more detail, set `RUST_LOG=debug` before starting.
 
 ## Command-line switches
 
@@ -75,6 +74,7 @@ For testing, the switches jump past the menus. They are not needed to play.
 | `--no-mods` | Loads the install alone, with no mods. |
 | `--user-script <file>` | Reads the mod lines from this file instead of the original's `user.script.txt`. |
 | `--list-mods` | Prints what would load, then exits. |
+| `--reset-settings` | Sets the preferences back to their defaults; the old file is kept as `.bak`. |
 | `--language <code>` | Text language for this run, for example `fr`. |
 
 Some other switches exist for development checks, such as the campaign and battle proof flags. They are not documented here.

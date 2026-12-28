@@ -196,13 +196,14 @@ let extend: Maker<PopulationGrow> = Arc::new(|prev| {
 registry.population_grow.register("my_mod.grow", extend);
 ```
 
-The data then selects it with the pair `("population.grow", "my_mod.grow")`, which is passed to
-`CampaignRuleRegistry::seams` (the call that reads the selection is wired; the table that supplies
-it is not yet, see below).
+The data then selects it with a row `"population.grow", "my_mod.grow"` in a `_rule_seams` table
+(`db\_rule_seams_tables\my_mod`, two strings per row). Every mod's rows are kept; the mod with the highest
+priority is applied last, so it wins. The engine itself registers no implementation yet, so without a
+fork a row only logs a warning.
 
 Notes:
-- Selecting seams from **data** (a `_rule_seams` table in the merged database, or a `[rules]` table in
-  `campaign.toml`) is designed but not wired yet (BACKLOG section 11, "Replaceable systems").
+- Selecting seams in a `[rules]` table of `campaign.toml` is designed but not wired yet (BACKLOG section 11,
+  "Replaceable systems").
 - A seam must not change the model directly. It returns its changes in `ModWrites`, and state that a
   mod keeps lives in `ModState` (DESIGN.md section 3.3.1).
 - Vanilla runs the original's rule in every seam, so a mod's test should check that the default
@@ -211,7 +212,7 @@ Notes:
 ## 8. What is not supported yet
 
 - A DB editor, a pack editor and a campaign map editor (planned, BACKLOG section 11).
-- Rule seams selected by data, and Lua rule scripts (planned).
+- Lua rule scripts (planned).
 - The full open campaign format (only the two text files in section 5 are read).
 - Loose-file precedence against packs (UNKNOWN, section 2).
 
