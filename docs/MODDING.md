@@ -209,6 +209,37 @@ Notes:
 - Vanilla runs the original's rule in every seam, so a mod's test should check that the default
   gives the original's results.
 
+### The seam keys
+
+Every seam the campaign has, in the order `CampaignSeams::chains` lists them
+(`crates/ntw_sim/src/campaign/seams.rs`). The "asked" column says when the model calls the rule.
+
+| Key | What the rule decides | When it is asked |
+|---|---|---|
+| `population.grow` | A region's growth for one round | At the round end, per region |
+| `population.class_round` | A region's population classes, before the growth | At the round end, before `population.grow` |
+| `population.class_war` | A class's war factor | After a war declaration or a battle |
+| `population.unrest_outcome` | What a region's classes' unrest does | At its owner's turn start |
+| `director.region_transfer` | The director's region-transfer step | At a handover from a human to an AI faction |
+| `director.desires` | The director's other desires | After the region-transfer step |
+| `diplomacy.proposed_payment` | The cap on a payment a deal proposes | When a deal proposes a payment |
+| `construction.step` | One round of a region's construction item | Each round, per construction item |
+| `region.expulsion` | Which of a faction's forces leaves a region next, and where | When a faction's forces must leave a region |
+| `trade.route_check` | Whether one faction can send a trade route to another | When a trade route is checked |
+| `trade.raid_take` | What a commerce raid takes from one trade route | When a commerce raid takes from a route |
+| `events.historical` | The round start's historical events | At the round start |
+| `campaign.outcome_movie` | The movie a faction's campaign outcome plays | When a faction's campaign outcome is shown |
+| `siege.attrition` | A besieged settlement's attrition | At the round start, per besieged settlement |
+| `siege.fall` | Whether a besieged settlement falls to a besieging army | At its faction's turn |
+| `siege.wall_damage` | The wall damage a besieging army does | At its commander's turn start |
+| `siege.assault_allowed` | Whether a besieging army can assault the settlement now | When a besieging army asks to assault |
+| `character.rank` | A character's rank (command stars) | When a character's rank is read |
+| `capture.ai_choice` | An AI faction's loot, occupy or liberate choice | After an AI faction takes a settlement |
+| `port.arrival` | Whether a navy arriving at a hostile port docks or blockades | When a navy arrives at a hostile port |
+| `ambush.spring` | Whether a hidden force springs an ambush | When an enemy walks into its zone |
+| `campaign.victory_state` | Whether a human faction has won or lost | When a human faction's victory conditions are checked |
+| `residence.entry` | Who may go into a settlement or another force | When a character or army asks to enter a settlement or join a force |
+
 ## 8. What is not supported yet
 
 - A DB editor, a pack editor and a campaign map editor (planned, BACKLOG section 11).
