@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use ntw_data::{DbRecord, GameDatabase, UnitRecord, load_table};
+use ntw_data::{DbRecord, GameDatabase, UnitRecord, load_rule_seams, load_table};
 use ntw_formats::db::{DbTable, DbValue, FieldType};
 use ntw_formats::loc::Localisation;
 use ntw_formats::pack::{LayerKind, ModOptions, PackFile, UserScriptSetting, Vfs};
@@ -437,4 +437,36 @@ fn mod_rows_of_the_pair_keyed_loader_merge_on_columns_0_and_1() {
         ],
         "rows sharing column 0 are all kept; a repeated level + attribute is one row, from the winning pack"
     );
+}
+
+/// `_rule_seams`: every row of every file is kept in the read order (implementations chain, so the
+/// same seam is not merged by key), a file at the same path overrides, and no file gives no rows.
+#[test]
+fn rule_seam_rows_keep_every_file_in_order() {
+    let root = temp_dir("rule_seams");
+    let table = |rows: &[(&str, &str)]| {
+        let schema = ntw_formats::db::Schema::new().field(FieldType::Str).field(FieldType::Str);
+        let rows = rows.iter().map(|(s, i)| vec![DbValue::Str((*s).into()), DbValue::Str((*i).into())]).collect();
+        DbTable { version: 0, has_version_marker: false, flag: 1, rows }.to_bytes(&schema).unwrap()
+    };
+    std::fs::write(
+        root.join("a.pack"),
+        pack(3, &[("db\\_rule_seams_tables\\first", table(&[("population.grow", "a"), ("x.y", "b")]))]),
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("b.pack"),
+        pack(3, &[("db\\_rule_seams_tables\\second", table(&[("population.grow", "c")]))]),
+    )
+    .unwrap();
+    let mut warnings = Vec::new();
+    let mut vfs = Vfs::new();
+    assert!(load_rule_seams(&vfs, &mut warnings).unwrap().is_empty());
+    vfs.mount(PackFile::open(root.join("a.pack")).unwrap());
+    vfs.mount(PackFile::open(root.join("b.pack")).unwrap());
+    let rows = load_rule_seams(&vfs, &mut warnings).unwrap();
+    let rows: Vec<(&str, &str)> = rows.iter().map(|(s, i)| (s.as_str(), i.as_str())).collect();
+    assert_eq!(rows, [("population.grow", "a"), ("x.y", "b"), ("population.grow", "c")]);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let _ = std::fs::remove_dir_all(&root);
 }
