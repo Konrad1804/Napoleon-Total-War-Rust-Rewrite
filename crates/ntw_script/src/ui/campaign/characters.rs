@@ -5,11 +5,11 @@ use ntw_sim::campaign::details::CharacterTrait;
 
 /// A character's details table as the exe builds it for character cards and panels
 /// (0x009AD250, CONFIRMED key names; used by FactionDetails' Leader, the government ministers,
-/// ...): Name, Age, AgentType, Title, Address, Flag ("<flag>/portrait_flags.tga"), SmallFlag
-/// ("<flag>/small.tga"), ActionPoints, ActionPointsPerTurn, InfoImage and CardImage ("data/" +
+/// ...): Name, Age, AgentType, Title, Address, Flag ("`<flag>`/portrait_flags.tga"), SmallFlag
+/// ("`<flag>`/small.tga"), ActionPoints, ActionPointsPerTurn, InfoImage and CardImage ("data/" +
 /// the portrait pictures), IsGuerilla, IsNaval, CommanderType, ShowAsCharacter, Playable,
 /// Location, FactionColour / UniformColour {r, g, b}, Attributes {PrimaryLevel,
-/// PrimaryAttributePath, PrimaryAttributeName, [i] = {Value, PipPath, AttributeName}}, Traits,
+/// PrimaryAttributePath, PrimaryAttributeName, `i` = {Value, PipPath, AttributeName}}, Traits,
 /// Ancillaries, plus spying_data_level (read by Utilities.CreateCharacterCard).
 /// Traits are [`traits_table`]'s rows. PROVISIONAL: Title empty, Ancillaries / PostEffects as key
 /// lists only, spying_data_level 3 (everything known). The attribute pictures are `agent_attributes`' ([`attribute_icon`]). The card

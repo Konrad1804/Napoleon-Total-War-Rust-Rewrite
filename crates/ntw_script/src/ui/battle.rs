@@ -227,7 +227,7 @@ pub const CAMERA_COMPONENT: &str = "camera";
 pub const CARD_MANAGER_COMPONENT: &str = "card_manager";
 
 /// One frame's shortcut poll of the battle HUD, after the frame's key events
-/// ([`UiScriptHost::poll_shortcuts`]: the handler `0x00EEE1E0`, called for the battle at
+/// (`UiScriptHost::poll_shortcuts`: the handler `0x00EEE1E0`, called for the battle at
 /// `0x00607AA9`): `machine` holds the battle mode's bindings of `default_keys.xml`. A binding of
 /// a HUD component (the root, an order button) calls that component's `OnShortcut`, which does
 /// the work through `BattleUI.*` (root.lua, land_hud_move_speed.lua, ...: the requests of

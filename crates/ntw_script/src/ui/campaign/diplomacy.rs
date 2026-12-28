@@ -260,7 +260,7 @@ fn attitude_loc(inner: &Inner, category: u8) -> Option<String> {
 }
 
 /// The attitude factors of a relationship as the exe lists them (0x00B27760, CONFIRMED pieces):
-/// one "[ALIGN:L]<factor>: [ALIGN:R]<±n>" line per factor that counts, the factor named by loc
+/// one "`[ALIGN:L]<factor>: [ALIGN:R]<±n>`" line per factor that counts, the factor named by loc
 /// `diplomacy_factor_strings_<positive|negative>_factor_string_<factor>`. PROVISIONAL: the exact
 /// spacing and the peace-treaty special case of the original are not reproduced.
 fn relationship_details(inner: &Inner, rel: &ntw_sim::campaign::Relationship) -> String {
@@ -364,7 +364,7 @@ fn faction_list_for_diplomacy(lua: &Lua, inner: &Inner, ui: &CampaignUi) -> mlua
 /// (0x1F). Ours: `Stance::Patron` is index 3 and `Stance::Protectorate` 4 (the patron's record gets 3,
 /// `SetPatronStanceAndIncome` 0x00B10480; the protectorate's 4, `MakeProtectorateOfPatron`
 /// 0x00B105C0). Factions out of the game (`+0x824`, 0x009B27E1) are left out. Each entry
-/// (0x009B1B50): Name, Label (the faction key), Flag ("<flag path>/small.tga"). `None` (the call
+/// (0x009B1B50): Name, Label (the faction key), Flag ("`<flag path>`/small.tga"). `None` (the call
 /// returns nothing) for a faction the registry does not hold: see [`faction_key_args`].
 fn diplomacy_details(lua: &Lua, inner: &Inner, ui: &CampaignUi, key: &str) -> mlua::Result<Option<Table>> {
     let out = lua.create_table()?;
@@ -423,7 +423,7 @@ pub(super) fn diplomacy_lists(lua: &Lua, inner: &Inner, ui: &CampaignUi, key: &s
 /// the last key, so the keys are the last N arguments and any extra ones before them are ignored
 /// (0x009F2B80 and 0x009F4380 pass the first read's result to the second lookup, `b`). The reader
 /// takes a string, or a number turned into its string; any other value is the script error
-/// "Trying to retrieve type string, found type <t>" (`0x01095090` → the logger `0x0106BD10`, which
+/// "Trying to retrieve type string, found type `<t>`" (`0x01095090` → the logger `0x0106BD10`, which
 /// returns: no Lua error is raised), the value is not popped, and the reader's ok flag is cleared,
 /// so the later reads of that call are skipped and their keys stay empty: only the first fault in
 /// read order (from the last argument back) is reported. A missing argument is read through the

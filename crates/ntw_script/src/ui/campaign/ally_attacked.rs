@@ -65,7 +65,7 @@ impl UiScriptHost {
     /// `message_event_strings` row of the human's culture, [`CampaignModel::message_event_row`];
     /// the title and text are its loc strings, the text through [`message_text`], the image
     /// [`CampaignModel::message_picture_path`]),
-    /// and `Data` ([`ally_attacked_data`]). The title gets no "<x>: " prefix (the message's own
+    /// and `Data` (`ally_attacked_data`). The title gets no "`<x>`: " prefix (the message's own
     /// title part, +0x2C, is empty for this message). No row: no message (the exe's queuer
     /// `0x009D3250` posts nothing), logged once. The call keeps waiting until the panel answers it:
     /// the turn does not move on meanwhile (`CampaignModel::step`). Returns true when the message

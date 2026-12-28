@@ -3,7 +3,7 @@
 //! evidence in `analysis/fidelity/UI_FIDELITY.md` §5.1 "Shortcut keys"). Generic: the components,
 //! the camera and the stolen keys are behind [`ShortcutTarget`]; the campaign HUD
 //! (`UiScriptHost::campaign_keys`) and the battle HUD ([`super::battle::keys`]) drive it, each with
-//! its own mode's bindings, through one host target ([`UiScriptHost::poll_shortcuts`]).
+//! its own mode's bindings, through one host target (`UiScriptHost::poll_shortcuts`).
 //!
 //! Once per frame (the mode listener's per-frame slot, `0x00A27EB0` in the campaign, run by
 //! `0x0048BD40` whether or not a key event came), `0x00EEE250` polls each binding's keys: a key

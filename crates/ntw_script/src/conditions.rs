@@ -6,7 +6,7 @@
 //! shipped scripts compare as numbers (`conditions.TurnNumber(context) == 48`, ...). Returning
 //! `false` there would make Lua raise "attempt to compare boolean with number".
 //!
-//! `effect.historical_event` is implemented ([`historical_event`]); the other `effect.*` actions
+//! `effect.historical_event` is implemented (`historical_event`); the other `effect.*` actions
 //! are `crate::characters`'s or logging stubs (UNKNOWN).
 
 use mlua::{AnyUserData, Lua, MultiValue, Table, Value};

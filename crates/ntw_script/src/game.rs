@@ -5,7 +5,7 @@
 //! every function below receives the object itself as argument 0 and the real arguments from 1.
 //!
 //! All 63 method names the shipped scripts use (W3 `lua_api.txt`, CONFIRMED names and argument
-//! counts) exist. The ones listed in [`dispatch`] do something; every other one is a **logging stub
+//! counts) exist. The ones listed in `dispatch` do something; every other one is a **logging stub
 //! (UNKNOWN behaviour)**. A name not in the list also resolves to a stub, so modded scripts load.
 
 use std::cell::RefCell;

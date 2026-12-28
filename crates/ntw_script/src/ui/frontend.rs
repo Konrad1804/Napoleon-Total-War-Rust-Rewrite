@@ -576,7 +576,7 @@ pub(super) fn latest_campaign_save(facts: &super::host::FrontEndFacts) -> Option
 /// Fills a save panel's details table from a save header: `{Faction, FlagPath, LeaderPortrait,
 /// TimePlayed, Year, Season, Maps}` (CONFIRMED field names, `0x008982C0`). The filler of
 /// `GetExtendedSaveGameInfo` (a save on disk) and the campaign's `GetCurrentGameInfo` (the running
-/// campaign's header, `0x009E4BB0`), which the exe shares. Maps[theatre] = the header's
+/// campaign's header, `0x009E4BB0`), which the exe shares. Maps`theatre` = the header's
 /// region-ownership picture (MAPS item), shown on the page's `map_<map>` component through
 /// UIImage(...):SetComponentTexture; here a run-time image keyed `<image_key>_<theatre>`, replaced
 /// (version bumped) by the next call with the same `image_key`.

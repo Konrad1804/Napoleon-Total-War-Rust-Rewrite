@@ -295,7 +295,7 @@ pub(super) struct CampaignUi {
     /// A selection change is building the tab list: the exe holds no tab set then (manager
     /// +0xEEC is 0 from the old set's release to the new set's store), see [`UiScriptHost::campaign_select`].
     building_tabs: Cell<bool>,
-    /// The unit details of each unit key asked for so far (see [`unit_details`]).
+    /// The unit details of each unit key asked for so far (see `unit_details`).
     unit_details: RefCell<HashMap<String, Rc<UnitDetails>>>,
     /// `start_pos_settlements_onscreen_name_<settlement key>-<n>` → settlement name.
     settlement_names: HashMap<String, String>,
@@ -1249,20 +1249,20 @@ impl UiScriptHost {
     /// `agent_options` panel through `panel_manager` and hands it the mask that decides which of the
     /// nine action buttons appear plus the two percentages it puts on the Infiltrate and Sabotage Army
     /// buttons. The original's exe made this call when the player acted on a target with an agent; the
-    /// mask is the engine's, and ours is computed from the model's gates in [`agent_options_mask`] --
+    /// mask is the engine's, and ours is computed from the model's gates in `agent_options_mask` --
     /// see there for the four bits that are derived and the five that are a named open item -- and the
-    /// two percentages from the model's own chances in [`agent_options_percentages`].
+    /// two percentages from the model's own chances in `agent_options_percentages`.
     ///
     /// `target` is the thing the player picked, and it is a **character or a settlement** -- both
-    /// CONFIRMED (see [`AgentMenuTarget`]). It reaches `agent_options.Initialise` as its `m_target`,
+    /// CONFIRMED (see `AgentMenuTarget`). It reaches `agent_options.Initialise` as its `m_target`,
     /// which builds a `CampaignCharacter` handle only when `string.find(tostring(target), "CHARACTER")`
     /// matches (pc 2-9) -- **CONFIRMED satisfied since 0-E round 4**: an address is an interned table
     /// whose `__tostring` prints the original's own type string, so the match is taken and the popup
-    /// gets its character handle (see `UI_FIDELITY.md` 9 and [`CampaignUi::entity`]). That handle's
+    /// gets its character handle (see `UI_FIDELITY.md` 9 and `CampaignUi::entity`). That handle's
     /// only use is the popup's teardown, which calls `Release()` on it (`agent_options.lua:89`).
     ///
     /// Nothing in `crates/napoleon` calls this yet: the agents tab's own buttons go straight to
-    /// `OpenAgentActionPopup` (INFERRED, see [`open_agent_action_popup`]), so the options menu is
+    /// `OpenAgentActionPopup` (INFERRED, see `open_agent_action_popup`), so the options menu is
     /// reachable in our build only through this entry point.
     pub fn agent_options_popup(&self, agent: CharacterId, target: Option<AgentMenuTarget>) -> bool {
         let Some(ui) = self.campaign_ui() else {
@@ -1340,7 +1340,7 @@ impl UiScriptHost {
     /// key (`StealShortcutKey`) goes to its stealer's `OnKey`.
     ///
     /// The camera is unlocked while the input layer is below 10 (`0x009535B0`). The poll is the
-    /// one the battle HUD shares ([`UiScriptHost::poll_shortcuts`]).
+    /// one the battle HUD shares (`UiScriptHost::poll_shortcuts`).
     pub fn campaign_keys(&self, machine: &mut ShortcutMachine, keys: CampaignKeys, camera: &mut dyn FnMut(&str, f32)) {
         let engine = [EngineComponent { name: CAMERA_COMPONENT, locked_from: 10 }];
         self.poll_shortcuts(machine, keys, &engine, &mut |_, func, time| camera(func, time));
@@ -1351,8 +1351,8 @@ impl UiScriptHost {
     /// root's `UpdateFactionFundsAndTurn{funds, season, season_string, round}`, `round` being the
     /// turn number (turns elapsed + 1); else `UpdateFactionFundsAndDate{funds, season,
     /// season_string, round_description, year}`, the round description being the calendar's turn
-    /// name ([`round_description`]). Fields in the exe's order; funds, season, round and year are
-    /// numbers (`0x0044DE40`), season_string ([`season_string`]) and round_description strings.
+    /// name (`round_description`). Fields in the exe's order; funds, season, round and year are
+    /// numbers (`0x0044DE40`), season_string (`season_string`) and round_description strings.
     /// Without the local faction the exe sends nothing; ours logs that once.
     pub fn campaign_update_funds(&self) {
         let Some(ui) = self.campaign_ui() else { return };
@@ -1405,13 +1405,13 @@ impl UiScriptHost {
     /// `HandleSettlementSelected 0x009C37A0`, `HandleFortSelected`, `0x009C2AF0`, `0x009C3FB0`,
     /// `0x009B8470`; UI_FIDELITY.md "Round 15 trace"):
     /// 1. The old tab set is freed and the manager holds none (+0xEEC = 0) until the new one is
-    ///    stored: a tab request meanwhile is refused ([`CampaignUi::building_tabs`]).
+    ///    stored: a tab request meanwhile is refused (`CampaignUi::building_tabs`).
     /// 2. `ClearReviewPanelTabs()`, then `ClearHud()`, on every selection (the tab set's base
     ///    ctor `0x00998BC0`). Nothing else when nothing is selected. No `ClearReviewPanel`.
     /// 3. Per tab, in order: `CreateReviewPanelTabAtPosition(title, key, index, 1)` (its ctor,
     ///    `0x0099A0B0`), then on adding it (`0x009C97B0`) either, for the tab kept from the same
     ///    selection, its opening at once: `ReviewPanelTabInit(title, index, 2)` and its
-    ///    `Generate*Panel(info)` ([`generate_current_tab`]), or `ReviewPanelTabInit(title,
+    ///    `Generate*Panel(info)` (`generate_current_tab`), or `ReviewPanelTabInit(title,
     ///    index, 1)`.
     /// 4. If no tab was opened, the first one is (`OpenFirstEnabledPanelTab 0x009DA2A0`; ours are
     ///    all enabled).
@@ -1556,7 +1556,7 @@ impl UiScriptHost {
     /// reading `data.title or ""`); the panel opens only when the local faction is human (ours always
     /// is) and, unless the data's `show_everyone` is set, only when the movie's faction is the local
     /// one; `local_faction_involved` is that equality (`0x00898B20`). A panel still open from the
-    /// previous movie is dismissed first ([`Self::free_movie_panel`]). Returns true when the panel
+    /// previous movie is dismissed first (`Self::free_movie_panel`). Returns true when the panel
     /// opened.
     pub fn campaign_outcome_movie(&self, faction: FactionId, movie: &ntw_sim::campaign::outcome::OutcomeMovie) -> bool {
         let Some(ui) = self.campaign_ui() else { return false };
@@ -1641,7 +1641,7 @@ impl UiScriptHost {
 }
 
 impl CampaignUi {
-    /// The campaign map folder as the original's file paths name it: "data/campaign_maps/<map>"
+    /// The campaign map folder as the original's file paths name it: "data/campaign_maps/`<map>`"
     /// (the campaign's map key, [`CampaignLink::map`], from its campaign source; INFERRED prefix).
     /// Made once.
     fn map_folder(&self) -> String {

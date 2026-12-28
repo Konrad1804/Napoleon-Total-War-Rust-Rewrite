@@ -280,7 +280,7 @@ pub(super) fn knowledge_mask(level: i32) -> i32 {
 ///
 /// The mapping onto the model is INFERRED, each step from a CONFIRMED model rule:
 /// - own faction → `OWNED`;
-/// - a foreign character the faction knows ([`agents::knows_character`]: the hidden-flag test and the
+/// - a foreign character the faction knows (`agents::knows_character`: the hidden-flag test and the
 ///   exposed lists) and whose cell the shroud currently has visible ([`CampaignModel::sees`]) →
 ///   `ADVANCED` (the details may be opened);
 /// - a known one under the shroud → `BASIC`;
@@ -606,10 +606,10 @@ fn agent_menu_force(m: &CampaignModel, agent: CharacterId, target: AgentMenuTarg
 /// protector, a force's size and commander). So either the interface turns an ability id into a
 /// target-free number (an ability level, or some other per-agent value) and these are the wrong
 /// numbers, or the reading is incomplete. Named lead: decompile `0x009D1FC0` and keep it.
-/// - **Infiltrate** = [`spy_chance`] on the target settlement (`0x00922A70`, CONFIRMED formula),
+/// - **Infiltrate** = `spy_chance` on the target settlement (`0x00922A70`, CONFIRMED formula),
 ///   chosen because the advisor says *"Select the infiltrate option. If the spy has enough movement
 ///   points he will automatically try to enter the city."* and infiltrating is spying on arrival.
-/// - **Sabotage Army** = [`army_sabotage_chance`] (`0x00922BA0`, CONFIRMED formula) on the force the
+/// - **Sabotage Army** = `army_sabotage_chance` (`0x00922BA0`, CONFIRMED formula) on the force the
 ///   target names ([`agent_menu_force`], INFERRED -- see there).
 ///
 /// **0 when the target is nothing we can compute from**, which is honest rather than blank: with no

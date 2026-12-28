@@ -74,8 +74,8 @@ impl CampaignUi {
 /// the faction) in level order, and each level eight positions (a technology's `tree_column`)
 /// holding the technologies researched at that building level (`technologies.building_level`).
 /// A tech entry (0x009ABB50): Key, Name, BuildingLevel, ChainPosition, PointsRequired,
-/// ParentXoffset, ParentYoffset, IconFilename ("Data/UI/Campaign UI/Technologies/<text key>.tga"),
-/// LongDescription, ShortDescription, Category, Record, dependancies = {[i] = entry + Status},
+/// ParentXoffset, ParentYoffset, IconFilename ("Data/UI/Campaign UI/Technologies/`<text key>`.tga"),
+/// LongDescription, ShortDescription, Category, Record, dependancies = {`i` = entry + Status},
 /// tech_status (Utilities.lua TECHNOLOGY_STATUS_*: 0 researched, 1 being researched, 2
 /// available, 3 available to steal or trade, 4 unavailable, 5 not present).
 /// INFERRED / PROVISIONAL: a technology's category (tab) is its key prefix (military / economy /

@@ -201,14 +201,14 @@ impl ScriptHost {
     /// [`FireReport::errors`]).
     ///
     /// The gate's agent-type check reads the context's character from the model; a model event
-    /// fired by [`Self::fire_all`] carries the type it had when posted instead.
+    /// fired by `Self::fire_all` carries the type it had when posted instead.
     pub fn fire(&self, name: &str, ctx: ScriptContext) -> FireReport {
         fire_in(&self.lua, &self.state, &self.gate, name, ctx, None)
     }
 
     /// Ends the turn in the model and forwards every resulting script event to Lua, in the order
     /// the model produced them (PROVISIONAL order, see `ntw_sim::campaign::turn`), and returns every
-    /// event of the turn, the AI turns' included ([`fire_all`](Self::fire_all)).
+    /// event of the turn, the AI turns' included (`fire_all`).
     pub fn end_turn(&mut self) -> Vec<(CampaignEvent, FireReport)> {
         let started = self.state.borrow().model.turn.started;
         let mut out = Vec::new();

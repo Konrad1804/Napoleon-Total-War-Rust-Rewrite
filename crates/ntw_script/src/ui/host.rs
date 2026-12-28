@@ -449,7 +449,7 @@ impl UiScriptHost {
         Ok(host)
     }
 
-    /// The live component tree, laid out ([`lay_out_if_stale`]). Also for reads that need no
+    /// The live component tree, laid out (`lay_out_if_stale`). Also for reads that need no
     /// geometry (texts, ids): a stale tree is laid out once per change whoever reads first, and the
     /// frame's render needs that layout anyway, so one accessor costs nothing extra.
     pub fn world(&self) -> std::cell::Ref<'_, UiWorld> {
@@ -526,7 +526,7 @@ impl UiScriptHost {
     /// A pointer event on a component: fires the matching Lua event (`OnMouseLClickDown` /
     /// `OnMouseLClickUp` / `OnMouseOn` / `OnMouseOff`; none for a release elsewhere), then applies
     /// its state's transition map, running the states' exit / `InitState` / enter functions if the
-    /// state changed (see [`state_transitioned`]).
+    /// state changed (see `state_transitioned`).
     ///
     /// Event first, transition second: CONFIRMED for all five in the exe's handlers (press
     /// `0x0102E1F0`, click `0x0102E340`, mouse on `0x0102EBC0`, mouse off `0x0102EB40`; the release
@@ -536,7 +536,7 @@ impl UiScriptHost {
     ///
     /// After the transition, mouse on hands the component's tooltip text to the tooltip handler
     /// and mouse off hands it an empty text (CONFIRMED: `0x0102EBC0` → `0x010363B0`, `0x0102EB40`
-    /// → `0x01035D20` with an empty string; see [`Self::notify_tooltip`]). The scripts show and
+    /// → `0x01035D20` with an empty string; see `Self::notify_tooltip`). The scripts show and
     /// hide the tooltip from there. PROVISIONAL: shown at once (the hover delay is UNKNOWN).
     /// A destroyed component gets nothing (its `Leave` already ran when it was destroyed).
     pub fn pointer(&self, id: NodeId, event: PointerEvent) {

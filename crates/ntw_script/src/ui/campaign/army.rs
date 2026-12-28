@@ -213,7 +213,7 @@ fn card_category(db: &GameDatabase, unit_key: &str) -> &'static str {
 /// ("Available" / "Unavailable" / "Enqueued"), reasons_unavailable (bit i = the i-th reason of the
 /// card's list: no slot, unaffordable, population, damaged, occupied, siege, limit, technology,
 /// path), name, description, image_path, cost, upkeep, turns, card_id, category, class, experience,
-/// slot, faction_key. card_id = "<unit>!recruitable!<n>" / "<unit>!enqueued!<n>" (the card script
+/// slot, faction_key. card_id = "`<unit>`!recruitable!`<n>`" / "`<unit>`!enqueued!`<n>`" (the card script
 /// cuts the id at "!"; the exe strings "!recruitable!" and "!enqueued!" CONFIRMED, the index suffix
 /// INFERRED). PROVISIONAL: the entries' experience 0 (a unit being raised is a fresh recruit);
 /// reasons_unavailable is the entry's flags (`CampaignModel::recruitable_entry_flags`: the building
@@ -478,8 +478,8 @@ fn recruitment_table(lua: &Lua, ui: &CampaignUi, units: Table, enqueued: Table, 
 /// set by `0x0098BEA0`; UI_FIDELITY.md §4.10). The options and the queue are the model's
 /// ([`ntw_sim::campaign::CampaignModel::commander_recruitment`], as the player's faction sees them:
 /// the panel's faction is the tab set's, INFERRED the player's). Per card, as the generator pushes it
-/// (CONFIRMED): `manager` = the source region (the entry's queue, entry[7]), `character` = the
-/// commander, `cost` = entry[0], `reasons_unavailable` = the flags (bit 0x100: no path, the card's ninth
+/// (CONFIRMED): `manager` = the source region (the entry's queue, entry\[7\]), `character` = the
+/// commander, `cost` = entry\[0\], `reasons_unavailable` = the flags (bit 0x100: no path, the card's ninth
 /// reason), status "Unavailable" when flagged, and `turns` the text `"<training>/<march>"`
 /// (`"%d/%d"` at `0x009FF262`: the training turns of the source queue, `0x00B61D80`, and the march
 /// rounded up, `0x00B5AC60`) when the training is above 0. Else the exe writes `"%d"` of the training

@@ -657,7 +657,7 @@ fn file_to_setup(lua: &Lua, inner: &Inner, d: &ArmyData, f: &ArmySetupFile) -> m
 /// password, ranked, spectators, time_of_day, weather, wind, army_size, time_limit, AI_strength,
 /// era_string, time_limit_string, weather_string, allowed_funds; `map` {Type, File, Name, IsNaval,
 /// TotalPlayers, Description, Image, Map, Key, IsHistoric, Teams {{Players}, {Players}}};
-/// `Armies` {[team] = {army setup tables}}.
+/// `Armies` {`team` = {army setup tables}}.
 pub fn prefs_to_file(p: &Table) -> BattlePrefsFile {
     let map = p.get::<Table>("map").ok();
     let ms = |k: &str| map.as_ref().map(|m| get_str(m, k)).unwrap_or_default();
@@ -704,7 +704,7 @@ pub fn prefs_to_file(p: &Table) -> BattlePrefsFile {
 /// time_of_day, weather, wind, army_size, time_limit, AI_strength, players (= TotalPlayers),
 /// spectators, game_name, password, era, era_string, weather_string, time_limit_string,
 /// allowed_funds, ranked, unit_scale (the game's current preference, not the file's), `Armies`
-/// {[team] = {setup tables as `LoadArmySetup` makes them}}, `map` {File, Name, Type, TotalPlayers,
+/// {`team` = {setup tables as `LoadArmySetup` makes them}}, `map` {File, Name, Type, TotalPlayers,
 /// IsNaval, Image, Description, Map, Key, IsHistoric, Teams {{Players}, {Players}}}; Teams also at
 /// the top (INFERRED from the exe's get / set of "Teams" there).
 fn file_to_prefs(lua: &Lua, inner: &Inner, d: &ArmyData, f: &BattlePrefsFile) -> mlua::Result<Table> {

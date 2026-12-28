@@ -384,7 +384,7 @@ pub(super) fn fort_info(lua: &Lua, inner: &Inner, ui: &CampaignUi, region: Regio
 ///   "available" / "unavailable" from `0x009B5A60` (status 0 / 1; 2 hides the node). For a
 ///   built slot the status asks `0x00DDFD40` (INFERRED: the level could be built there now, cost
 ///   aside); for an empty slot a level is available when it is one of the slot's roots;
-/// - the node's picture is its culture icon ("{<key>:1}<path>", CONFIRMED string pieces
+/// - the node's picture is its culture icon ("{`<key>`:1}`<path>`", CONFIRMED string pieces
 ///   0x0132E1B8 / 0x0136F224: the node's component id is the level key), its tooltip the name and
 ///   the random string `right_click_info` (0xFC) joined by "\n" (INFERRED order).
 ///
