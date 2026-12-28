@@ -805,7 +805,12 @@ impl Vfs {
             *built = Some(Arc::new(CachedPlan { layers, graph: Arc::clone(&plan.graph), gone: Mutex::new(Vec::new()) }));
             plan
         };
-        Ok(mount_plan(fresh.layers, fresh.graph))
+        let vfs = mount_plan(fresh.layers, fresh.graph);
+        // Mods' settings definitions, once per resolved load order.
+        for problem in crate::settings::install(&crate::pack::GameFiles { vfs: &vfs }) {
+            warn_when_logging(&format!("ntw_formats: settings definition {problem}"));
+        }
+        Ok(vfs)
     }
 }
 

@@ -16,6 +16,8 @@
 //! A setting is read with [`Preferences::get`] (or its typed reads): the file's value, else the
 //! default the game registers the setting with ([`registered_default`]).
 
+use crate::settings::{self, SettingKind};
+
 /// One `key value; # help #` line (or a line we do not understand, kept as is).
 #[derive(Debug, Clone, PartialEq)]
 pub enum PrefLine {
@@ -115,7 +117,7 @@ impl Preferences {
     /// `0x010E00B0`). The float read takes the number the text starts with (`3abc` is 3) and knows
     /// only a sign, digits, a point and an exponent (`0x010E3C80`), so `nan` and `inf` are no
     /// numbers; its number beyond a float's range is stored as infinity (`number_value`).
-    /// An int setting (every numeric one but [`FLOAT_SETTINGS`]) is read as the exe's int read
+    /// An int setting (defined as `int`) is read as the exe's int read
     /// takes it (`int_value`): the whole number the text starts with, wrapped to an int, so `2.5`
     /// is 2, `1e2` is 1 and `4294967296` is 0.
     pub fn get_f64(&self, key: &str) -> Option<f64> {
@@ -123,14 +125,18 @@ impl Preferences {
     }
 
     /// The keys of the file's lines whose value does not read as the setting's type (the type of
-    /// its registered default: a bool or a number), each once, in file order. The typed reads pass
+    /// its definition: a bool or a number), each once, in file order. The typed reads pass
     /// such a line over; whoever loads a file says so once with this list.
     pub fn mistyped(&self) -> Vec<&str> {
         let mut keys: Vec<&str> = Vec::new();
         for l in &self.lines {
             let PrefLine::Setting { key, value, .. } = l else { continue };
-            let Some(default) = registered_default(key) else { continue };
-            let reads = if bool_value(default).is_some() { bool_value(value).is_some() } else { setting_number(key, value).is_some() };
+            let Some(setting) = settings::active().get(key) else { continue };
+            let reads = match setting.kind {
+                SettingKind::Bool => bool_value(value).is_some(),
+                SettingKind::Int | SettingKind::Float => setting_number(key, value).is_some(),
+                SettingKind::Text => true,
+            };
             if !reads && !keys.contains(&key.as_str()) {
                 keys.push(key);
             }
@@ -175,12 +181,14 @@ impl Preferences {
     }
 }
 
-/// The value the exe gives a setting before it reads any file, as the file would spell it.
+/// The value a setting has before any file is read, as the file would spell it: its definition's
+/// default ([`crate::settings`]: Napoleon's list, `settings/napoleon.toml`, under any mod's).
 ///
-/// CONFIRMED: every setting is an "environment variable" object the exe builds in a static
-/// initialiser (one small function per setting, at the address on its line below; constructors
-/// `0x00454300` int, `0x00454380` float, `0x00454480` bool) from the key and its default. The keys are
-/// the constructors' own key argument, which is not always the name in the usage text: the usage of
+/// Napoleon's values. CONFIRMED: every setting is an "environment variable" object the exe builds
+/// in a static initialiser (one small function per setting, at the address on its line in that
+/// file; constructors `0x00454300` int, `0x00454380` float, `0x00454480` bool) from the key and its
+/// default. The float ones are built from five initialisers only (by the xrefs of `0x00454380`).
+/// The keys are the constructors' own key argument, which is not always the name in the usage text: the usage of
 /// `limitless_ammo` names `show_cpu_moves`, that of `default_camera_type` names
 /// `default_battle_camera`, and those of `gfx_volumetric_effect`, `invert_cam_x_axis`,
 /// `invert_cam_y_axis` and `occupiable_building_markers` are spelled differently too.
@@ -192,137 +200,15 @@ impl Preferences {
 /// (`gfx_first_run` starts true; `x_res` / `y_res` start at 0, which is no screen mode).
 ///
 /// Readers take a setting through [`Preferences::get`] and its typed reads, never from here and
-/// never with a default of their own: the list below is the original game's data, not an engine
-/// rule, and this function is the one place another game's or a mod's settings list replaces it.
+/// never with a default of their own: the list is game data, which a mod adds to or overrides.
 pub fn registered_default(key: &str) -> Option<&'static str> {
-    REGISTERED_DEFAULTS.binary_search_by(|(k, _)| (*k).cmp(key)).ok().map(|i| REGISTERED_DEFAULTS[i].1)
+    settings::active().get(key).map(|s| s.default.as_str())
 }
-
-/// See [`registered_default`]. In key order (it searches by it; the test checks the order).
-const REGISTERED_DEFAULTS: &[(&str, &str)] = &[
-    ("allow_drop_in_battles", "true"),                      // 0x00402C60
-    ("app_multirun", "false"),                              // 0x00402D40
-    ("audio_memory_size_in_megabytes", "100"),              // 0x00402D90
-    ("automanage_regions", "false"),                        // 0x00402DE0
-    ("autoresolve_difficulty", "0"),                        // 0x00402E30
-    ("battle_advice_level", "2"),                           // 0x00402E80
-    ("battle_camera_shake_enabled", "true"),                // 0x00402ED0
-    ("battle_difficulty", "0"),                             // 0x00402F20
-    ("battle_time_limit", "60"),                            // 0x00402F70
-    ("bink_use_thread", "true"),                            // 0x00403050
-    ("build_audio_mod_data", "false"),                      // 0x004030A0
-    ("build_sound_packs", "false"),                         // 0x004030F0
-    ("camera_move_speed", "100"),                           // 0x00403140
-    ("camera_turn_speed", "5"),                             // 0x00403190
-    ("campaign_advice_level", "2"),                         // 0x004031E0
-    ("campaign_difficulty", "0"),                           // 0x00403230
-    ("campaign_time_limit", "-1"),                          // 0x00403280
-    ("campaign_unit_multiplier", "0.75"),                   // 0x004032D0
-    ("default_camera_type", "0"),                           // 0x00403450
-    ("enable_sound", "true"),                               // 0x004035B0
-    ("fix_res", "true"),                                    // 0x00403660
-    ("fix_window_pos", "true"),                             // 0x004036B0
-    ("friend_only_drop_in_battles", "false"),               // 0x00403820
-    ("generate_audio_pack_file", "false"),                  // 0x00403900
-    ("gfx_aa", "0"),                                        // 0x00403950
-    ("gfx_brightness_setting", "1.2"),                      // 0x004039A0
-    ("gfx_building_quality", "2"),                          // 0x004039F0
-    ("gfx_depth_of_field", "false"),                        // 0x00403A40
-    ("gfx_disable_terrain_ao_gpu", "false"),                // 0x00403A90
-    ("gfx_distortion", "false"),                            // 0x00403AE0
-    ("gfx_effects_quality", "2"),                           // 0x00403B30
-    ("gfx_first_run", "true"),                              // 0x00403B80
-    ("gfx_frame_rate", "60"),                               // 0x00403C30
-    ("gfx_fullscreen", "true"),                             // 0x00403C80
-    ("gfx_gamma_setting", "2"),                             // 0x00403CD0
-    ("gfx_grass_quality", "2"),                             // 0x00403D20
-    ("gfx_hardware_shadows", "false"),                      // 0x00403D70
-    ("gfx_hdr", "true"),                                    // 0x00403DC0
-    ("gfx_low_quality_shaders", "false"),                   // 0x00403E10
-    ("gfx_picture_in_picture", "true"),                     // 0x00403E60
-    ("gfx_shadermodel", "1"),                               // 0x00403F10
-    ("gfx_shadow_quality", "2"),                            // 0x00403F60
-    ("gfx_ship_quality", "2"),                              // 0x00403FB0
-    ("gfx_sky_quality", "2"),                               // 0x00404000
-    ("gfx_ssao", "false"),                                  // 0x00404050
-    ("gfx_terrain_quality", "0"),                           // 0x004040A0
-    ("gfx_texture_filtering", "1"),                         // 0x004040F0
-    ("gfx_texture_quality", "2"),                           // 0x00404140
-    ("gfx_tree_quality", "2"),                              // 0x00404190
-    ("gfx_unit_quality", "2"),                              // 0x004041E0
-    ("gfx_unit_scale", "2"),                                // 0x00404230
-    ("gfx_video_memory", "0"),                              // 0x00404280
-    ("gfx_vignette", "true"),                               // 0x004042D0
-    ("gfx_volumetric_effect", "false"),                     // 0x00404320
-    ("gfx_vsync", "false"),                                 // 0x00404370
-    ("gfx_water_quality", "2"),                             // 0x004043C0
-    ("invert_cam_x_axis", "false"),                         // 0x004044A0
-    ("invert_cam_y_axis", "false"),                         // 0x004044F0
-    ("limitless_ammo", "true"),                             // 0x00404540
-    ("minimised_ui", "false"),                              // 0x004045F0
-    ("mouse_wheel_sensitivity", "50"),                      // 0x00404660
-    ("multithreaded_model_enabled", "true"),                // 0x004046D0
-    ("number_of_threads", "0"),                             // 0x00404780
-    ("occupiable_building_markers", "true"),                // 0x004047D0
-    ("override_autoresolve_handicap", "false"),             // 0x00404820
-    ("show_cpu_moves", "true"),                             // 0x00404D30
-    ("show_path_markers", "true"),                          // 0x00404D80
-    ("show_selection_markers", "true"),                     // 0x00404DD0
-    ("show_target_zones", "true"),                          // 0x00404E20
-    ("sound_channels", "128"),                              // 0x00404E70
-    ("sound_debug", "false"),                               // 0x00404EC0
-    ("sound_file_caching", "false"),                        // 0x00404F10
-    ("sound_master_enabled", "true"),                       // 0x00404F60
-    ("sound_master_volume", "100"),                         // 0x00404FB0
-    ("sound_max_files_to_read_each_frame", "256"),          // 0x00405000
-    ("sound_multithreading", "false"),                      // 0x00405050
-    ("sound_music_enabled", "true"),                        // 0x004050A0
-    ("sound_music_volume", "100"),                          // 0x004050F0
-    ("sound_provider", "0"),                                // 0x00405140
-    ("sound_sfx_enabled", "true"),                          // 0x004051F0
-    ("sound_sfx_volume", "100"),                            // 0x00405240
-    ("sound_speech_enabled", "true"),                       // 0x00405290
-    ("sound_speech_volume", "100"),                         // 0x004052E0
-    ("sound_variations", "2"),                              // 0x00405330
-    ("subtitles", "false"),                                 // 0x004054E0
-    ("ui_card_mode", "0"),                                  // 0x004055C0
-    ("ui_land_unit_ids", "0"),                              // 0x00405630
-    ("ui_mouse_scroll", "true"),                            // 0x00405680
-    ("ui_naval_unit_ids", "0"),                             // 0x004056D0
-    ("ui_order_button_mode", "0"),                          // 0x00405720
-    ("ui_radar_mode", "0"),                                 // 0x00405770
-    ("ui_show_campaign_labels", "true"),                    // 0x004057C0
-    ("unit_test", "false"),                                 // 0x00405810
-    ("vfs_log_level", "0"),                                 // 0x00405860
-    ("voice_chat_enable", "true"),                          // 0x004058B0
-    ("voice_chat_microphone_gain", "100"),                  // 0x00405900
-    ("voice_chat_microphone_gain_boost", "true"),           // 0x00405950
-    ("voice_chat_quality", "2"),                            // 0x004059A0
-    ("voice_chat_transmit_only_when_key_pressed", "true"),  // 0x004059F0
-    ("voice_chat_volume", "100"),                           // 0x00405A40
-    ("write_preferences_at_exit", "true"),                  // 0x00405A90
-    ("x_pos", "0"),                                         // 0x00405AE0
-    ("x_res", "0"),                                         // 0x00405B30
-    ("y_pos", "0"),                                         // 0x00405B80
-    ("y_res", "0"),                                         // 0x00405BD0
-];
-
-/// The numeric settings the exe builds as floats (constructor `0x00454380`, called from these five
-/// initialisers only, CONFIRMED by its xrefs); every other numeric setting in
-/// [`REGISTERED_DEFAULTS`] is an int (constructor `0x00454300`, 49 initialisers). Part of the
-/// settings list, so it is replaced with it.
-const FLOAT_SETTINGS: &[&str] = &[
-    "camera_move_speed",        // 0x00403140
-    "camera_turn_speed",        // 0x00403190
-    "campaign_unit_multiplier", // 0x004032D0
-    "gfx_brightness_setting",   // 0x004039A0
-    "gfx_gamma_setting",        // 0x00403CD0
-];
 
 /// A setting's value text as its number: the int read for an int setting, else the float read (a
 /// float setting, or a key the game does not register as a number).
 fn setting_number(key: &str, text: &str) -> Option<f64> {
-    let int = registered_default(key).is_some_and(|d| bool_value(d).is_none()) && !FLOAT_SETTINGS.contains(&key);
+    let int = settings::active().get(key).is_some_and(|s| s.kind == SettingKind::Int);
     if int { int_value(text).map(f64::from) } else { number_value(text) }
 }
 
@@ -474,7 +360,7 @@ gfx_hardware_shadows true; # b #\r\n";
     }
 
     /// The exe's own defaults stand in for keys no file gives; a key it does not build (or builds
-    /// as text) has none, and the table has each key once (its lookup takes the first).
+    /// as text) has none.
     #[test]
     fn registered_defaults_are_the_exes_and_unique() {
         assert_eq!(registered_default("camera_move_speed"), Some("100"));
@@ -484,12 +370,11 @@ gfx_hardware_shadows true; # b #\r\n";
         assert_eq!(registered_default("default_camera_type"), Some("0"));
         assert_eq!(registered_default("local_player_name"), None);
         assert_eq!(registered_default("default_battle_camera"), None);
-        assert_eq!(REGISTERED_DEFAULTS.len(), 105);
-        assert!(REGISTERED_DEFAULTS.windows(2).all(|w| w[0].0 < w[1].0), "sorted, so no key twice");
-        // Every key is found by the search, and every default is a bool or a number that reads
+        // Every default is a bool or a number that reads
         // the same from a file line as from the table.
         let none = Preferences::default();
-        for &(key, value) in REGISTERED_DEFAULTS {
+        for (key, setting) in settings::built_in().iter() {
+            let value = setting.default.as_str();
             assert_eq!(registered_default(key), Some(value), "{key}");
             let file = Preferences::parse(&format!("{key} {value}; # #\r\n"));
             match value {
@@ -612,12 +497,7 @@ gfx_hardware_shadows true; # b #\r\n";
         assert_eq!(p.mistyped(), ["sound_master_volume"]);
         // A float setting keeps the fraction and the whole range.
         let f = Preferences::parse("gfx_gamma_setting 2.5; # #\r\ncamera_move_speed 4294967296; # #\r\n");
-        assert_eq!((f.get_f64("gfx_gamma_setting"), f.get_f64("camera_move_speed")), (Some(2.5), Some(4294967296.0)));
-        // Every float setting is a registered numeric one.
-        for key in FLOAT_SETTINGS {
-            assert!(registered_default(key).is_some_and(|d| bool_value(d).is_none()), "{key}");
-        }
-    }
+        assert_eq!((f.get_f64("gfx_gamma_setting"), f.get_f64("camera_move_speed")), (Some(2.5), Some(4294967296.0)));    }
 
     /// A bool is one of the two names; a number is not one (the exe matches the names only).
     #[test]

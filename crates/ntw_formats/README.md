@@ -52,6 +52,22 @@ let vfs = Vfs::open_install(r"C:\...\Napoleon Total War\data")?;
 let units = vfs.read("db/units_tables/units")?;
 ```
 
+### `settings`: the settings definitions
+Which preference keys exist, with each one's type and default, is game data. Napoleon's list is
+`src/settings/napoleon.toml`, compiled in. A mod adds or overrides settings with a file
+`settings/<name>.toml` in its pack or folder (for example
+`mods\my_mod\settings\my_mod.toml`, or `data\settings\my_mod.toml`), found through the same
+`user.script.txt` and `--mods` / `--no-mods` options as any mod file:
+
+```toml
+gfx_unit_scale = ["int", 3]                                  # override: [type, default]
+my_mod_fog = ["bool", true, "my_mod_fog <bool>", "Fog"]      # add, with usage and help text
+```
+
+Types are `bool`, `int`, `float` and `text`. Files apply in mod load order, the higher layer last.
+Give the file your mod's own name: as for any game file, only one copy of a path is read. A bad
+line is logged and skipped, and the definition before it stays.
+
 ### `db`: binary DB tables
 The game's data tables (`db\<name>_tables\<name>` in `data.pack`). Header: an optional
 `FC FD FE FF` + u32 version, a u8 flag, a u32 row count, then the rows. The file does **not**
