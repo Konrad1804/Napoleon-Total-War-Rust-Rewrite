@@ -426,9 +426,9 @@ mod tests {
     /// A 10x5 made-up grid: land everywhere except a sea column at col 5 rows 0..=3.
     fn grid() -> PathGrid {
         let mut g = PathGrid::new((0.0, 0.0), 1.0, 10, 5);
-        for i in 0..50 {
+        for (i, kind) in g.kind.iter_mut().enumerate().take(50) {
             let (c, r) = (i % 10, i / 10);
-            g.kind[i] = if c == 5 && r <= 3 { CellKind::Sea as u8 } else { CellKind::Land as u8 };
+            *kind = if c == 5 && r <= 3 { CellKind::Sea as u8 } else { CellKind::Land as u8 };
         }
         g
     }
@@ -447,8 +447,8 @@ mod tests {
     fn cached_region_cells_match_brute_force_with_ties() {
         let mut g = grid();
         g.region_keys = vec!["a".into(), "b".into(), "empty".into()];
-        for i in 0..50 {
-            g.region[i] = if i % 3 == 0 { 0 } else if i % 7 == 0 { u32::MAX } else { 1 };
+        for (i, region) in g.region.iter_mut().enumerate().take(50) {
+            *region = if i % 3 == 0 { 0 } else if i % 7 == 0 { u32::MAX } else { 1 };
         }
         let brute = |g: &PathGrid, x: f32, z: f32| -> Vec<Option<usize>> {
             let mut best: Vec<Option<(f32, usize)>> = vec![None; g.region_keys.len()];
@@ -478,8 +478,8 @@ mod tests {
     fn cloned_grid_starts_with_empty_region_cache() {
         let mut g = grid();
         g.region_keys = vec!["a".into(), "b".into()];
-        for i in 0..50 {
-            g.region[i] = (i % 2) as u32;
+        for (i, region) in g.region.iter_mut().enumerate().take(50) {
+            *region = (i % 2) as u32;
         }
         let first = g.nearest_cell_per_region(1.0, 1.0);
         assert!(g.region_cells.0.get().is_some());
