@@ -64,8 +64,9 @@ adding files to that folder:
   holds that row. A later file's row with the same key replaces it only under the table's
   replacement rule (PROVISIONAL: MOD_LOADING.md section 3). A key that appears twice in one file
   keeps both rows, as before mods.
-- An **additive** file (for example `db\units_tables\my_mod`) adds rows. A `bob_` file is merged the
-  same way (`crates/ntw_formats/src/db_folder.rs`).
+- An **additive** file (for example `db\units_tables\my_mod`) adds rows. A `bob_` file adds rows the
+  same way, and at the same priority (the same layer) its row also replaces the row of a file that is
+  not `bob_` (`Vfs::db_row_replaces`, `crates/ntw_formats/src/db_folder.rs`).
 - Some tables are keyed on their first two columns together (`COLUMN_0_1_KEYED_TABLES` in the same
   file, 16 tables). A row replaces another only when both columns match.
 
@@ -81,8 +82,9 @@ Code never names a `db\..._tables` path itself. Everything goes through the merg
 ## 4. Loose files and material descriptions
 
 A loose file is a file on disk, not in a pack. The engine mounts loose folders through the same
-file system, so a mod folder can hold any game file. The one format a modder writes that is read
-this way today is the **material description**: one text file per material, `materials\<key>.toml`
+file system, so a mod folder can hold any game file. Two hand-written formats are read this way
+today: the **open campaign map text files** (section 5) and the **material description**: one text
+file per material, `materials\<key>.toml`
 (`crates/ntw_formats/src/material.rs`, DESIGN.md section 3.7.2). A new key adds a material. A
 key that matches a game file replaces that whole description.
 
@@ -185,12 +187,12 @@ use ntw_sim::campaign::world::{CampaignModel, PopulationClassState, Region};
 use ntw_sim::seam::Maker;
 
 // Extend the original growth rule: call the rule before this one, then change its result.
-let extend: Maker<PopulationGrow> = Arc::new(|prev| {
+let extend: Maker<PopulationGrow> = Arc::new(|prev: Arc<PopulationGrow>| {
     Arc::new(move |m: &CampaignModel, r: &Region, pop: u32, s: &PopulationState,
                    c: &[PopulationClassState], w: &mut ModWrites| {
         let (grown, next) = prev(m, r, pop, s, c, w);
         (grown + 1, next)
-    })
+    }) as Arc<PopulationGrow>
 });
 // Registered once, at start-up; `false` if the key is already taken.
 registry.population_grow.register("my_mod.grow", extend);
@@ -209,7 +211,72 @@ Notes:
 - Vanilla runs the original's rule in every seam, so a mod's test should check that the default
   gives the original's results.
 
-## 8. What is not supported yet
+### The seam keys
+
+Every seam the campaign has, in the order `CampaignSeams::chains` lists them
+(`crates/ntw_sim/src/campaign/seams.rs`). The "asked" column says when the model calls the rule.
+
+| Key | What the rule decides | When it is asked |
+|---|---|---|
+| `population.grow` | A region's growth for one round | At the round end, per region |
+| `population.class_round` | A region's population classes, before the growth | At the round end, before `population.grow` |
+| `population.class_war` | A class's war factor | After a war declaration or a battle |
+| `population.unrest_outcome` | What a region's classes' unrest does | At its owner's turn start |
+| `director.region_transfer` | The director's region-transfer step | At a handover from a human to an AI faction |
+| `director.desires` | The director's other desires | After the region-transfer step |
+| `diplomacy.proposed_payment` | The cap on a payment a deal proposes | When a deal proposes a payment |
+| `construction.step` | One round of a region's construction item | Each round, per construction item |
+| `region.expulsion` | Which of a faction's forces leaves a region next, and where | When a faction's forces must leave a region |
+| `trade.route_check` | Whether one faction can send a trade route to another | When a trade route is checked |
+| `trade.raid_take` | What a commerce raid takes from one trade route | When a commerce raid takes from a route |
+| `events.historical` | The round start's historical events | At the round start |
+| `campaign.outcome_movie` | The movie a faction's campaign outcome plays | When a faction's campaign outcome is shown |
+| `siege.attrition` | A besieged settlement's attrition | At the round start, per besieged settlement |
+| `siege.fall` | Whether a besieged settlement falls to a besieging army | At its faction's turn |
+| `siege.wall_damage` | The wall damage a besieging army does | At its commander's turn start |
+| `siege.assault_allowed` | Whether a besieging army can assault the settlement now | When a besieging army asks to assault |
+| `character.rank` | A character's rank (command stars) | When a character's rank is read |
+| `capture.ai_choice` | An AI faction's loot, occupy or liberate choice | After an AI faction takes a settlement |
+| `port.arrival` | Whether a navy arriving at a hostile port docks or blockades | When a navy arrives at a hostile port |
+| `ambush.spring` | Whether a hidden force springs an ambush | When an enemy walks into its zone |
+| `campaign.victory_state` | Whether a human faction has won or lost | When a human faction's victory conditions are checked |
+| `residence.entry` | Who may go into a settlement or another force | When a character or army asks to enter a settlement or join a force |
+
+## 8. Game limits
+
+The original's gameplay caps are data a mod can change. Put the rows in the `_kv_rules` table
+(`db\_kv_rules_tables\`, read through the merged reader). The exe never reads these keys, so they
+change nothing in the original. `ntw_sim/src/limits.rs` holds the defaults, and
+`ntw_data/src/kv.rs` (`game_limits`) reads the rows.
+
+| Key | Meaning | Default |
+|---|---|---|
+| `unit_scale_<i>` (list) | Unit-size steps: the scale of each step, a number above 0 | 0.25, 0.5, 0.75, 1.0 |
+| `max_land_units` | Land units per army, at any unit scale | 20 |
+| `max_naval_units_<i>` (list) | Ships per fleet, by unit-size index | 6, 8, 10, 20 |
+| `custom_battle_funds_land_<i>` (list) | Custom battle funds by army size | 5000, 10000, 14000 |
+| `custom_battle_funds_naval_<i>` (list) | Custom battle funds by fleet size | 5000, 14000, 24000 |
+| `max_reinforcement_units` | Reinforcement units an army brings onto the field | 20 |
+| `max_residence_characters` | Characters without a force one settlement holds | 20 |
+| `max_recruitment_queue` | Items one recruitment queue holds | 10 |
+| `max_road_level` | The highest road level (level `n` costs `road_level_<n>_action_point_cost`) | 3 |
+| `max_children` | Children a family member has | 4 |
+
+**List keys.** A list is written as `<key>_0`, `<key>_1`, `<key>_2`, and so on, one row per index.
+The reader goes up to the highest index present:
+
+- A missing entry below the highest index keeps the original's value at that index. A mod ships
+  only the entries it changes or appends.
+- An entry past the original's list is appended. A run of missing entries past the original's end
+  repeats the entry before it (with a warning).
+- An unusable value (a number out of range, for example a unit scale of 0 or below) keeps the
+  original's value, with a warning.
+- Indices above 1023 are ignored, with one warning per list.
+- A naval index past the list takes the list's last entry.
+
+A single-value key with an unusable value (below 1, for a count) keeps its default, with a warning.
+
+## 9. What is not supported yet
 
 - A DB editor, a pack editor and a campaign map editor (planned, BACKLOG section 11).
 - Lua rule scripts (planned).
