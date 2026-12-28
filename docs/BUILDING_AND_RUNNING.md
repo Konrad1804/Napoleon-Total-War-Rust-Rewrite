@@ -75,6 +75,7 @@ For testing, the switches jump past the menus. They are not needed to play.
 | `--user-script <file>` | Reads the mod lines from this file instead of the original's `user.script.txt`. |
 | `--list-mods` | Prints what would load, then exits. |
 | `--reset-settings` | Sets the preferences back to their defaults; the old file is kept as `.bak`. |
+| `--ui-scale <n>` | Makes the interface larger or smaller (0.5 to 3, default 1), for example `1.5` on a high-resolution screen. The preferences line `ui_scale_factor 1.5;` sets it for good. |
 | `--language <code>` | Text language for this run, for example `fr`. |
 
 Some other switches exist for development checks, such as the campaign and battle proof flags. They are not documented here.

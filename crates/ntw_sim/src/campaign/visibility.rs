@@ -355,9 +355,9 @@ impl CampaignModel {
         }
     }
 
-    /// The cells `faction` sees now (the union
-    /// `0x00B617E0` builds from `0x00BB2A00`'s sources, CONFIRMED structure): its and its
-    /// protectorates' characters on the map (each his disc), their settlements and the slots they hold (radius 5), and the saved shapes of the regions they own.
+    /// The cells `faction` sees now (the union `0x00B617E0` builds from `0x00BB2A00`'s sources,
+    /// CONFIRMED structure): its and its protectorates' characters on the map (each his disc), their
+    /// settlements and the slots they hold (radius 5), and the saved shapes of the regions they own.
     /// PROVISIONAL: trade route segments (`TRADE_SEGMENTS` `LINE_OF_SIGHT`) and the other queried
     /// kinds (`0x00BB1D00`, `0x00BC6F00`, `0x00BCA310`) are not added; a garrisoned character sees
     /// from his settlement with his own radius.
