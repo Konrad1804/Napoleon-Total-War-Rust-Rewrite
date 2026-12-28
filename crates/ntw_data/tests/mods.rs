@@ -519,33 +519,42 @@ fn kv(rows: &[(&str, f32)]) -> Vec<u8> {
     DbTable { version: 0, has_version_marker: false, flag: 1, rows }.to_bytes(&KvTable::schema()).unwrap()
 }
 
+/// Checks example mod `name`'s committed table file (`db/<table>_tables/!<name>`) against `rows_bytes`,
+/// rewriting it first under `WRITE_EXAMPLE_MODS=1`. Then builds a temporary install: `data/data.pack`
+/// holds `vanilla` as the table, and the mod's file sits in a mods folder. Returns the install's root
+/// (`data` and `mods` inside it); the caller removes it.
+fn example_mod_install(name: &str, table: &str, rows_bytes: Vec<u8>, vanilla: Vec<u8>) -> PathBuf {
+    let file = Path::new("db").join(format!("{table}_tables")).join(format!("!{name}"));
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../example_mods").join(name).join(&file);
+    if std::env::var_os("WRITE_EXAMPLE_MODS").is_some() {
+        std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+        std::fs::write(&source, &rows_bytes).unwrap();
+    }
+    let bytes = std::fs::read(&source).unwrap_or_else(|e| panic!("{}: {e}", source.display()));
+    assert_eq!(bytes, rows_bytes, "{name}: the committed file differs from its rows");
+
+    let root = temp_dir(name);
+    let data = root.join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let path = format!("db\\{table}_tables\\{table}");
+    std::fs::write(data.join("data.pack"), pack(1, &[(&path, vanilla)])).unwrap();
+    let installed = root.join("mods").join(name).join(&file);
+    std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
+    std::fs::write(installed, bytes).unwrap();
+    root
+}
+
 /// Each example mod, alone in a mods folder (as `--mods` reads one) over made-up vanilla rows,
 /// changes exactly its own rows; without it nothing changes.
 /// `WRITE_EXAMPLE_MODS=1` rewrites the mods' table files from [`EXAMPLE_MODS`].
 #[test]
 fn example_mods_change_only_their_rows() {
-    let repo_mods = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../example_mods");
     for &(name, table, rows) in EXAMPLE_MODS {
-        let file = Path::new("db").join(format!("{table}_tables")).join(format!("!{name}"));
-        let source = repo_mods.join(name).join(&file);
-        if std::env::var_os("WRITE_EXAMPLE_MODS").is_some() {
-            std::fs::create_dir_all(source.parent().unwrap()).unwrap();
-            std::fs::write(&source, kv(rows)).unwrap();
-        }
-        let bytes = std::fs::read(&source).unwrap_or_else(|e| panic!("{}: {e}", source.display()));
-        assert_eq!(bytes, kv(rows), "{name}: the committed file differs from EXAMPLE_MODS");
-
         // Made-up vanilla: the mod's keys plus one it does not touch.
         let vanilla: Vec<(&str, f32)> = rows.iter().map(|(k, _)| (*k, 1.0)).chain([("untouched_key", 2.0)]).collect();
-        let root = temp_dir(name);
+        let root = example_mod_install(name, table, kv(rows), kv(&vanilla));
         let data = root.join("data");
-        std::fs::create_dir_all(&data).unwrap();
-        let path = format!("db\\{table}_tables\\{table}");
-        std::fs::write(data.join("data.pack"), pack(1, &[(&path, kv(&vanilla))])).unwrap();
         let mods = root.join("mods");
-        let installed = mods.join(name).join(&file);
-        std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
-        std::fs::write(installed, bytes).unwrap();
 
         let read = |mods_dir: Option<&Path>| {
             let (vfs, report) = Vfs::open_with_mods(&data, &script("", mods_dir)).unwrap();
@@ -578,25 +587,10 @@ const SCARCE_RECRUITS: &[(&str, f32)] = &[("recruitment_population_cost", 500.0)
 #[test]
 fn scarce_recruits_changes_only_its_two_variables() {
     let (name, table) = ("scarce_recruits", "campaign_variables");
-    let file = Path::new("db").join(format!("{table}_tables")).join(format!("!{name}"));
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../example_mods").join(name).join(&file);
-    if std::env::var_os("WRITE_EXAMPLE_MODS").is_some() {
-        std::fs::create_dir_all(source.parent().unwrap()).unwrap();
-        std::fs::write(&source, campaign_variables(SCARCE_RECRUITS)).unwrap();
-    }
-    let bytes = std::fs::read(&source).unwrap_or_else(|e| panic!("{}: {e}", source.display()));
-    assert_eq!(bytes, campaign_variables(SCARCE_RECRUITS), "{name}: the committed file differs from SCARCE_RECRUITS");
-
     let vanilla = [("recruitment_population_cost", 0.0), ("minimum_population_after_recruitment", 0.0), ("untouched_key", 2.0)];
-    let root = temp_dir(name);
+    let root = example_mod_install(name, table, campaign_variables(SCARCE_RECRUITS), campaign_variables(&vanilla));
     let data = root.join("data");
-    std::fs::create_dir_all(&data).unwrap();
-    let path = format!("db\\{table}_tables\\{table}");
-    std::fs::write(data.join("data.pack"), pack(1, &[(&path, campaign_variables(&vanilla))])).unwrap();
     let mods = root.join("mods");
-    let installed = mods.join(name).join(&file);
-    std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
-    std::fs::write(installed, bytes).unwrap();
 
     let read = |mods_dir: Option<&Path>| {
         let (vfs, report) = Vfs::open_with_mods(&data, &script("", mods_dir)).unwrap();
@@ -633,25 +627,10 @@ const HEAVY_GROUND: &[(&str, [f32; 4])] = &[("scree", [0.5, 0.4, 0.4, 0.6])];
 #[test]
 fn heavy_ground_slows_only_its_ground_type() {
     let (name, table) = ("heavy_ground", "unit_movement_modifiers");
-    let file = Path::new("db").join(format!("{table}_tables")).join(format!("!{name}"));
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../example_mods").join(name).join(&file);
-    if std::env::var_os("WRITE_EXAMPLE_MODS").is_some() {
-        std::fs::create_dir_all(source.parent().unwrap()).unwrap();
-        std::fs::write(&source, movement_modifiers(HEAVY_GROUND)).unwrap();
-    }
-    let bytes = std::fs::read(&source).unwrap_or_else(|e| panic!("{}: {e}", source.display()));
-    assert_eq!(bytes, movement_modifiers(HEAVY_GROUND), "{name}: the committed file differs from HEAVY_GROUND");
-
     let vanilla: &[(&str, [f32; 4])] = &[("field_ploughed", [1.0; 4]), ("scree", [0.8; 4]), ("road", [1.2; 4])];
-    let root = temp_dir(name);
+    let root = example_mod_install(name, table, movement_modifiers(HEAVY_GROUND), movement_modifiers(vanilla));
     let data = root.join("data");
-    std::fs::create_dir_all(&data).unwrap();
-    let path = format!("db\\{table}_tables\\{table}");
-    std::fs::write(data.join("data.pack"), pack(1, &[(&path, movement_modifiers(vanilla))])).unwrap();
     let mods = root.join("mods");
-    let installed = mods.join(name).join(&file);
-    std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
-    std::fs::write(installed, bytes).unwrap();
 
     let read = |mods_dir: Option<&Path>| {
         let (vfs, report) = Vfs::open_with_mods(&data, &script("", mods_dir)).unwrap();
