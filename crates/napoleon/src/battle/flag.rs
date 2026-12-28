@@ -252,6 +252,7 @@ pub fn spawn_flags(
             // the first write would go stale and cull the flag.
             bevy::camera::visibility::NoFrustumCulling,
             FlagView { unit: info.id, cloth: template.clone(), mesh: handle, last_bone: None },
+            DespawnOnExit(crate::GameMode::Battle),
         ));
         made += 1;
     }

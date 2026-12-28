@@ -1142,7 +1142,7 @@ pub fn spawn_camera(
         Some((s, t)) => BattleCamera::new(settings, Vec3::new(s[0], s[1], -s[2]), Vec3::new(t[0], t[1], -t[2]), &camera_ground),
         None => BattleCamera::new(settings, eye, focus, &camera_ground),
     };
-    commands.spawn((Camera3d::default(), Transform::from_translation(cam.eye).looking_at(cam.target, Vec3::Y), cam));
+    commands.spawn((Camera3d::default(), Transform::from_translation(cam.eye).looking_at(cam.target, Vec3::Y), cam, DespawnOnExit(crate::GameMode::Battle)));
     // Test harness: `NAPOLEON_FPS_SHADOWS=0` draws no sun shadows, so two `NAPOLEON_FPS_LOG` runs
     // give the shadow passes' cost (Bevy 0.19 records no time for them).
     let shadow_maps_enabled = !matches!(std::env::var("NAPOLEON_FPS_SHADOWS").as_deref(), Ok("0"));
@@ -1152,6 +1152,7 @@ pub fn spawn_camera(
         // PROVISIONAL: 2 shadow cascades out to 150 m (Bevy's default is 4); every cascade
         // re-draws every skinned figure, so this halves the cost of soldier shadows.
         bevy::light::CascadeShadowConfigBuilder { num_cascades: 2, maximum_distance: 150.0, ..default() }.build(),
+        DespawnOnExit(crate::GameMode::Battle),
     ));
     commands.insert_resource(GlobalAmbientLight { brightness: 500.0, ..default() });
     // Flat ground only when no battle map loaded (`crate::terrain` draws the real terrain).
@@ -1163,6 +1164,7 @@ pub fn spawn_camera(
                 perceptual_roughness: 1.0,
                 ..default()
             })),
+            DespawnOnExit(crate::GameMode::Battle),
         ));
     }
     let lib = match SoldierLibrary::open(&crate::config::game_data_dir()) {
@@ -1523,7 +1525,7 @@ pub fn spawn_missing_views(
         let Some((slot, unit)) = sim.battle.units.iter().enumerate().find(|(_, u)| u.id == info.id) else { continue };
         let pos = Vec2::new(unit.position.0, unit.position.1);
         let parent = commands
-            .spawn((Transform::from_translation(world_of(pos)), Visibility::default(), UnitView::new(info.id, slot), DrawnPose::at(pos, unit.facing)))
+            .spawn((Transform::from_translation(world_of(pos)), Visibility::default(), UnitView::new(info.id, slot), DrawnPose::at(pos, unit.facing), DespawnOnExit(crate::GameMode::Battle)))
             .id();
         if soldiers.lib.is_some() {
             let mut men = Vec::new();
@@ -1618,7 +1620,7 @@ pub fn spawn_missing_views(
                 selections,
             });
         }
-        let mut label = commands.spawn((Node { position_type: PositionType::Absolute, ..default() }, UnitLabel { id: info.id, text: String::new() }));
+        let mut label = commands.spawn((Node { position_type: PositionType::Absolute, ..default() }, UnitLabel { id: info.id, text: String::new() }, DespawnOnExit(crate::GameMode::Battle)));
         if label_font.as_ref().is_some_and(|f| f.0.is_some()) {
             label.insert(ImageNode::default());
         } else {
@@ -1764,7 +1766,7 @@ pub fn sync_views(
                 if let Some(clips) = actions::death(kit, cause, speed, sel, &mut action_rng.0) {
                     figures.acts[i].play(now, vec![clips], true);
                     figures.acts[i].dead = true;
-                    commands.entity(figures.men[i]).remove_parent_in_place().insert(Corpse);
+                    commands.entity(figures.men[i]).remove_parent_in_place().insert((Corpse, DespawnOnExit(crate::GameMode::Battle)));
                 }
             }
         }

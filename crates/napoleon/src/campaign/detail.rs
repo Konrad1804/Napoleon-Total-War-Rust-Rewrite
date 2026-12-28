@@ -57,6 +57,11 @@ pub fn update(
     mut images: ResMut<Assets<Image>>,
 ) {
     let (Some(ground), Ok(cam)) = (ground, cams.single()) else { return };
+    // Leaving the campaign despawned the patch: without this, a campaign resumed at the same camera
+    // (after a battle) would count it as still drawn.
+    if state.shown.is_some_and(|(_, e)| commands.get_entity(e).is_err()) {
+        state.shown = None;
+    }
     let map = &ground.0;
     if state.failed.as_deref() == Some(map.key.as_str()) {
         return;

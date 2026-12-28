@@ -93,8 +93,9 @@ fn map_pointer(panels: &[Rect], cursor: Option<Vec2>) -> Option<Vec2> {
     cursor.filter(|&c| !panels_cover(panels, c))
 }
 
-/// Called from `scene::enter` once the campaign is running.
-pub fn enter(world: &mut World) {
+/// Builds the HUD, once the campaign is running. `opened` = the campaign was just opened, so its scripts
+/// hear `UICreated`; a campaign resumed after a battle heard it already (it runs InitialiseCampaign).
+pub fn enter(world: &mut World, opened: bool) {
     let dir = crate::config::game_data_dir();
     let (vfs, source) = match (Vfs::open_install(&dir), ScriptSource::from_install(&dir)) {
         (Ok(v), Ok(s)) => (v, s),
@@ -158,7 +159,7 @@ pub fn enter(world: &mut World) {
     // InitialiseCampaign: on a new game it restricts the campaign's building list, e.g. the
     // Peninsular and tutorial chains in eur_napoleon). INFERRED order: after NewCampaignStarted
     // (eur_napoleon's scripting.lua sets its new-game flag there and reads it in OnUICreated).
-    if let Some(sim) = world.get_non_send::<CampaignSim>() {
+    if opened && let Some(sim) = world.get_non_send::<CampaignSim>() {
         let ctx = ntw_script::ScriptContext { string: Some("Campaign UI".into()), component: Some("root".into()), ..Default::default() };
         let r = sim.host.fire("UICreated", ctx);
         super::play::log_script_errors(&r);
@@ -205,9 +206,8 @@ fn log_errors(host: &UiScriptHost) {
 
 /// Advances the campaign UI clock (ms) by one frame of real time and returns it. The clock is what
 /// `OnUpdatePulse` gets and what `CampaignUI.Time()` reads (see `UiScriptHost::pulse`).
-/// PROVISIONAL: real time, not `Time<Virtual>`, because the battle's pause and x2/x4 speed (and
-/// `NAPOLEON_AI_SPEED`) change the virtual clock and nothing resets it when the campaign returns;
-/// the campaign map has no pause of its own. What advances the exe's counter (`0x00A0EB80` reads
+/// PROVISIONAL: real time, not `Time<Virtual>`, whose pause and speed belong to the battle (reset
+/// when it ends, `super::park::reset_after_battle`); the campaign map has no pause of its own. What advances the exe's counter (`0x00A0EB80` reads
 /// `+0x90` of the object at manager `+0x9FC`) is UNKNOWN. There is no per-frame cap: after a
 /// stall (an end turn, the return from a battle) one frame carries the whole gap, so scripted UI
 /// transitions running then (template.BuildingFrame.lua's drop-down) jump to their end; whether the
@@ -560,7 +560,8 @@ pub struct Harness {
 /// settlement and `--campaign-ui-click id,...` clicks HUD components (one per second of real time,
 /// the clock the HUD's UI clock runs on, see `advance_ui_clock`; a
 /// `selectfort:<region key>` step selects that region's fort instead, `selectchar:<name>` one of the
-/// player's characters; a `shot:<name>` step writes a screenshot to the `--campaign-ui-proof`
+/// player's characters, `lookat:<region key>` centres the camera on a settlement,
+/// `parktest` fights a staged battle and comes back (`super::park`), `shortcut:<function>` runs a key binding's function; a `shot:<name>` step writes a screenshot to the `--campaign-ui-proof`
 /// folder, default `target/tmp/ui_proof`). `--campaign-quick-save`
 /// presses the CTRL+S quick save after all that (for testing our saves in the original game). All only
 /// run with `--screenshot`.
@@ -665,6 +666,17 @@ pub fn harness(
             commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
         } else if id == "noop" {
             // One more second for animations to settle.
+        } else if let Some(key) = id.strip_prefix("lookat:") {
+            let m = sim.model();
+            let at = m.world.regions.values().find(|r| r.key == key).map(|r| r.settlement.position);
+            hud.camera_to = at.map(|(x, y)| Vec2::new(x.to_f32(), y.to_f32()));
+        } else if id == "parktest" {
+            commands.queue(super::park::start_test);
+        } else if let Some(func) = id.strip_prefix("shortcut:") {
+            // A key binding's function (`quick_save`, `quick_load`, `escape_menu`), as its key runs it.
+            if !hud.host.campaign_shortcut(func) {
+                warn!("Harness: the campaign root has no OnShortcut");
+            }
         } else if id == "queues" {
             log_queues(&sim);
         } else if let Some(key) = id.strip_prefix("stagecapture:") {

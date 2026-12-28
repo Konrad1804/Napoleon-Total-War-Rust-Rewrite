@@ -18,7 +18,8 @@ use ntw_script::{CampaignOpening, ScriptContext, ScriptHost, ScriptSource};
 use ntw_sim::campaign::{CampaignModel, CharacterId, CharacterKind, FactionId, RegionId};
 
 use super::CampaignStart;
-use super::camera::{self, CampaignCamera};
+use super::camera::{self, CameraBookmarks, CampaignCamera};
+use super::park::ParkedCampaign;
 use super::play::{CampaignSaver, CampaignSim, CharacterMarker, SettlementFlag};
 use crate::GameMode;
 use crate::data::GameData;
@@ -240,9 +241,33 @@ impl MarkerAssets {
     }
 }
 
-/// `OnEnter(GameMode::Campaign)`: loads the start position, the map and the scripts, and draws
-/// the static scene. Characters are drawn by `play::sync_markers`.
+/// `OnEnter(GameMode::Campaign)`: resumes the campaign parked for a battle, else opens the one
+/// [`CampaignStart`] names.
 pub fn enter(world: &mut World) {
+    match world.remove_non_send::<ParkedCampaign>() {
+        Some(parked) => resume(world, parked),
+        None => open(world),
+    }
+}
+
+/// Shows a parked campaign again: only its display (map, camera, HUD) is rebuilt. Nothing is loaded
+/// into the model and no opening script event runs again.
+fn resume(world: &mut World, parked: ParkedCampaign) {
+    let t = std::time::Instant::now();
+    let ParkedCampaign { sim, ground, camera, bookmarks } = parked;
+    let dir = crate::config::game_data_dir();
+    match Vfs::open_install(&dir) {
+        Ok(vfs) => show(world, &vfs, &ground.0, &sim.model(), camera, bookmarks),
+        Err(e) => error!("Campaign: cannot open the install at {}: {e}", dir.display()),
+    }
+    world.insert_non_send(sim);
+    super::hud::enter(world, false);
+    info!("Campaign: resumed in {:.0} ms", t.elapsed().as_secs_f32() * 1000.0);
+}
+
+/// Loads the start position or save, the map and the scripts, and draws the static scene. Characters
+/// are drawn by `play::sync_markers`.
+fn open(world: &mut World) {
     let start = world.get_resource::<CampaignStart>().cloned().unwrap_or_default();
     let dir = crate::config::game_data_dir();
     let vfs = match Vfs::open_install(&dir) {
@@ -320,49 +345,6 @@ pub fn enter(world: &mut World) {
     let human = loaded.model.turn.humans.first().and_then(|f| loaded.model.world.factions.get(f)).map(|f| f.key.clone()).unwrap_or(human);
     let ntw_campaign::source::MapData { display: map, theatre_pictures: pictures, .. } = map;
 
-    world.insert_resource(CampaignGround(map.clone()));
-    // Faction colours from the `factions` table (primary colour).
-    let colours: HashMap<FactionId, Color> = {
-        let db = &world.resource::<GameData>().db;
-        loaded
-            .model
-            .world
-            .factions
-            .values()
-            .map(|f| {
-                let c = db.faction(&f.key).map_or(Color::srgb(0.5, 0.5, 0.5), |r| {
-                    let [r, g, b] = r.primary_colour();
-                    Color::srgb_u8(r, g, b)
-                });
-                (f.id, c)
-            })
-            .collect()
-    };
-    world.resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
-        world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
-            world.resource_scope(|world, mut images: Mut<Assets<Image>>| {
-                {
-                    let mut commands = world.commands();
-                    spawn_terrain(&mut commands, &map, &mut meshes, &mut materials, &mut images);
-                    spawn_lines(&mut commands, &map, &mut meshes, &mut materials);
-                    spawn_rivers(&mut commands, &map, &mut meshes, &mut materials, &mut images);
-                    spawn_coast(&mut commands, &files, &map, &mut meshes, &mut materials, &mut images);
-                    // The region names painted on the map (`theatres_and_region_keys` label
-                    // positions + the loc `regions_onscreen_` names).
-                    super::region_labels::spawn(&mut commands, &vfs, &map, &mut meshes, &mut materials, &mut images);
-                    // The movement arrow's texture and chain pool (`display\arrows` + the
-                    // CampaignPieces arrow texture).
-                    super::arrows::load(&mut commands, &files, &map, &mut materials, &mut images);
-                }
-                let mut walls = SettlementWalls::from_db(&world.resource::<GameData>().db);
-                let markers = spawn_static(world, &dir, &mut walls, &colours, &loaded.model, &map, &mut meshes, &mut materials, &mut images);
-                world.insert_resource(markers);
-                world.insert_resource(walls);
-            });
-        });
-    });
-    world.flush();
-
     // Camera, for a file with no camera block (the exe keeps its default camera then, whose view is
     // not traced): centred on the human player's faction (its first army, else its first settlement).
     let human_id = loaded.model.faction_by_key(&human).map(|f| f.id);
@@ -406,21 +388,7 @@ pub fn enter(world: &mut World) {
         Some(c) => (cam.view(c.current), c.named),
         None => (cam.view(ntw_campaign::camera::CameraView::looking_at(0.0, 0.0, camera::MIN_TILT)), Vec::new()),
     };
-    world.spawn((
-        Camera3d::default(),
-        Projection::Perspective(PerspectiveProjection { fov: camera::FOV_DEGREES.to_radians(), near: 0.1, far: 5000.0, ..default() }),
-        cam.transform(),
-        cam,
-        DespawnOnExit(GameMode::Campaign),
-    ));
-    // PROVISIONAL light (the map's `environment\*.lighting` is not read yet).
-    world.spawn((
-        DirectionalLight { illuminance: 6_000.0, shadow_maps_enabled: false, ..default() },
-        Transform::from_xyz(-30.0, 80.0, 40.0).looking_at(Vec3::ZERO, Vec3::Y),
-        DespawnOnExit(GameMode::Campaign),
-    ));
-    world.insert_resource(GlobalAmbientLight { brightness: 900.0, ..default() });
-    world.insert_resource(ClearColor(Color::srgb(0.08, 0.06, 0.04)));
+    show(world, &vfs, &map, &loaded.model, cam, CameraBookmarks::default());
 
     // The scripts: the original campaign Lua runs against the model from here on.
     // The scripts' own `save_value` slots of the opened file (EPISODIC_RESTRICTIONS/LUA[]).
@@ -511,7 +479,72 @@ pub fn enter(world: &mut World) {
         super::demo(&mut sim);
     }
     world.insert_non_send(sim);
-    super::hud::enter(world);
+    super::hud::enter(world, true);
+}
+
+/// Draws the campaign's static scene from `model` and the map, with the camera (`cam`, its bookmarks
+/// `marks`) and the light.
+fn show(world: &mut World, vfs: &Vfs, map: &Arc<MapDisplay>, model: &CampaignModel, cam: CampaignCamera, marks: CameraBookmarks) {
+    let dir = crate::config::game_data_dir();
+    let files = GameFiles { vfs };
+    world.insert_resource(CampaignGround(map.clone()));
+    // Faction colours from the `factions` table (primary colour).
+    let colours: HashMap<FactionId, Color> = {
+        let db = &world.resource::<GameData>().db;
+        model
+            .world
+            .factions
+            .values()
+            .map(|f| {
+                let c = db.faction(&f.key).map_or(Color::srgb(0.5, 0.5, 0.5), |r| {
+                    let [r, g, b] = r.primary_colour();
+                    Color::srgb_u8(r, g, b)
+                });
+                (f.id, c)
+            })
+            .collect()
+    };
+    world.resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+        world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
+            world.resource_scope(|world, mut images: Mut<Assets<Image>>| {
+                {
+                    let mut commands = world.commands();
+                    spawn_terrain(&mut commands, map, &mut meshes, &mut materials, &mut images);
+                    spawn_lines(&mut commands, map, &mut meshes, &mut materials);
+                    spawn_rivers(&mut commands, map, &mut meshes, &mut materials, &mut images);
+                    spawn_coast(&mut commands, &files, map, &mut meshes, &mut materials, &mut images);
+                    // The region names painted on the map (`theatres_and_region_keys` label
+                    // positions + the loc `regions_onscreen_` names).
+                    super::region_labels::spawn(&mut commands, vfs, map, &mut meshes, &mut materials, &mut images);
+                    // The movement arrow's texture and chain pool (`display\arrows` + the
+                    // CampaignPieces arrow texture).
+                    super::arrows::load(&mut commands, &files, map, &mut materials, &mut images);
+                }
+                let mut walls = SettlementWalls::from_db(&world.resource::<GameData>().db);
+                let markers = spawn_static(world, &dir, &mut walls, &colours, model, map, &mut meshes, &mut materials, &mut images);
+                world.insert_resource(markers);
+                world.insert_resource(walls);
+            });
+        });
+    });
+    world.flush();
+
+    world.spawn((
+        Camera3d::default(),
+        Projection::Perspective(PerspectiveProjection { fov: camera::FOV_DEGREES.to_radians(), near: 0.1, far: 5000.0, ..default() }),
+        cam.transform(),
+        cam,
+        marks,
+        DespawnOnExit(GameMode::Campaign),
+    ));
+    // PROVISIONAL light (the map's `environment\*.lighting` is not read yet).
+    world.spawn((
+        DirectionalLight { illuminance: 6_000.0, shadow_maps_enabled: false, ..default() },
+        Transform::from_xyz(-30.0, 80.0, 40.0).looking_at(Vec3::ZERO, Vec3::Y),
+        DespawnOnExit(GameMode::Campaign),
+    ));
+    world.insert_resource(GlobalAmbientLight { brightness: 900.0, ..default() });
+    world.insert_resource(ClearColor(Color::srgb(0.08, 0.06, 0.04)));
 }
 
 /// Settlements (with their owner flags) and the marker assets.

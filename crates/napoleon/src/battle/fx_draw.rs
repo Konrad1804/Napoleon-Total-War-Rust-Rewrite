@@ -365,7 +365,8 @@ pub fn leave(
     commands.remove_resource::<BattleFx>();
     commands.remove_resource::<FxWorldRes>();
     commands.remove_resource::<FxAssets>();
-    commands.remove_resource::<FxMeshes>();
+    // Emptied, not removed: only the plugin's build makes it, and the next battle draws into it.
+    commands.insert_resource(FxMeshes::default());
 }
 
 /// Uploads the effect textures of the groups this slot plays and builds one material per bucket.
@@ -1074,6 +1075,20 @@ pub const REFERENCE_RADIUS: f32 = 10.0;
 mod tests {
     use super::*;
     use ntw_formats::effects::EffectLibrary;
+
+    /// Bug: leaving a battle removed `FxMeshes`, which nothing makes again, so the session's second
+    /// battle panicked in `draw_fx`.
+    #[test]
+    fn a_second_battle_finds_the_mesh_handles() {
+        let mut app = App::new();
+        app.init_resource::<Assets<Mesh>>()
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<ParticleMaterial>>()
+            .init_resource::<FxMeshes>()
+            .add_systems(Update, leave);
+        app.update();
+        assert!(app.world().get_resource::<FxMeshes>().is_some_and(|m| m.0.is_empty()));
+    }
 
     /// A stand-in for `effects\landbattle.xml` with one alpha emitter and one additive emitter,
     /// so the bucket test can check that the two land in different buckets.
