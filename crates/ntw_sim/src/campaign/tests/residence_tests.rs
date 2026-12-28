@@ -276,3 +276,36 @@ fn an_assassin_enters_before_the_success_event() {
     assert!(!m.world.characters.contains_key(&target));
     assert_eq!(m.settlement_residents(r), vec![agent]);
 }
+
+/// Residence entry and the exchange fit go through the `residence.entry` seam: a mod's rule
+/// (MADE-UP: no character enters a settlement, forces exchange whatever their size) replaces the
+/// original's answers to those two and keeps its army answer.
+#[test]
+fn a_mods_entry_rule_replaces_the_residence_and_exchange_checks() {
+    use crate::campaign::seams::{EntryRequest, ResidenceEntry};
+    use crate::seam::Maker;
+
+    let mut m = residence_model(20);
+    let (g, r, army) = (CharacterId(104), RegionId(12), ForceId(1000));
+    m.world.characters.get_mut(&g).unwrap().position = pos(10, 0);
+    m.force_caps.army = 0;
+    m.world.forces.get_mut(&army).unwrap().units.push(unit(7));
+    assert!(m.may_reside(g, r));
+    assert!(!m.exchange_fits(army, army), "no room under a cap of 0");
+    let army_answer = m.army_may_enter(army, r);
+
+    let rule: Maker<ResidenceEntry> = Arc::new(|original| {
+        Arc::new(move |m: &CampaignModel, request: EntryRequest| match request {
+            EntryRequest::Character { .. } => false,
+            EntryRequest::Exchange { .. } => true,
+            EntryRequest::Army { .. } => original(m, request),
+        })
+    });
+    Arc::make_mut(&mut m.rules).seams.residence_entry.apply("test.entry", &rule);
+    assert!(!m.may_reside(g, r));
+    assert!(m.exchange_fits(army, army));
+    assert_eq!(m.army_may_enter(army, r), army_answer);
+    let ev = m.apply(CampaignCommand::AgentEnterSettlement { agent: g, region: r }).unwrap();
+    assert!(!ev.iter().any(|e| matches!(e, CampaignEvent::CharacterEntersGarrison { .. })), "the order asks the rule too");
+    assert_eq!(m.world.characters[&g].garrisoned_in, None);
+}

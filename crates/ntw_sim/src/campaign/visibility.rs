@@ -17,7 +17,7 @@
 use std::collections::BTreeMap;
 
 use super::ids::{CharacterId, FactionId, RegionId};
-use super::world::{CampaignModel, CharacterKind};
+use super::world::{CampaignModel, Character, CharacterKind};
 
 /// The sight cell grid (world +0xF58).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -325,9 +325,39 @@ impl CampaignModel {
         out
     }
 
-    /// The cells `faction` sees now (the union `0x00B617E0` builds from `0x00BB2A00`'s sources,
-    /// CONFIRMED structure): its and its protectorates' characters on the map (each his disc), their
-    /// settlements and the slots they hold (radius 5), and the saved shapes of the regions they own.
+    /// One character's disc of sight, added to `set`: nothing for a minister, a character off the
+    /// map or one without a radius.
+    fn add_character_sight(&self, grid: SightGrid, c: &Character, set: &mut CellSet) {
+        if c.kind == CharacterKind::Minister || !c.on_map() {
+            return;
+        }
+        let r = self.sight_radius(c.id);
+        if r <= 0.0 {
+            return;
+        }
+        for (x, z) in grid.disc((c.position.0.to_f32(), c.position.1.to_f32()), r) {
+            set.set(x, z);
+        }
+    }
+
+    /// Adds to `faction`'s visible and explored cells what `characters` see from where they stand:
+    /// all that [`Self::refresh_shroud`] (no reset) would add after only they moved since its last
+    /// run for this faction, every other source being unchanged and already added.
+    pub(crate) fn add_moved_sight(&mut self, faction: FactionId, characters: &[CharacterId]) {
+        let (Some(grid), Some(s)) = (self.world.sight_grid, self.world.shrouds.get(&faction)) else { return };
+        let mut set = CellSet::new(s.visible.cols, s.visible.rows);
+        for c in characters.iter().filter_map(|id| self.world.characters.get(id)) {
+            self.add_character_sight(grid, c, &mut set);
+        }
+        if let Some(s) = self.world.shrouds.get_mut(&faction) {
+            s.explored.union_with(&set);
+            s.visible.union_with(&set);
+        }
+    }
+
+    /// The cells `faction` sees now (the union
+    /// `0x00B617E0` builds from `0x00BB2A00`'s sources, CONFIRMED structure): its and its
+    /// protectorates' characters on the map (each his disc), their settlements and the slots they hold (radius 5), and the saved shapes of the regions they own.
     /// PROVISIONAL: trade route segments (`TRADE_SEGMENTS` `LINE_OF_SIGHT`) and the other queried
     /// kinds (`0x00BB1D00`, `0x00BC6F00`, `0x00BCA310`) are not added; a garrisoned character sees
     /// from his settlement with his own radius.
@@ -336,16 +366,7 @@ impl CampaignModel {
         let mut set = CellSet::new(grid.cols, grid.rows);
         let who = self.sight_factions(faction);
         for c in self.world.characters.values().filter(|c| who.contains(&c.faction)) {
-            if c.kind == CharacterKind::Minister || !c.on_map() {
-                continue;
-            }
-            let r = self.sight_radius(c.id);
-            if r <= 0.0 {
-                continue;
-            }
-            for (x, z) in grid.disc((c.position.0.to_f32(), c.position.1.to_f32()), r) {
-                set.set(x, z);
-            }
+            self.add_character_sight(grid, c, &mut set);
         }
         // A human faction's spy-network discs (the sight object's +0x20 list, `0x00B617E0` reads it
         // through `0x00AE5F40`; CONFIRMED structure): the shapes listed at its last turn start.

@@ -355,11 +355,15 @@ impl CampaignModel {
     /// his faction (character `+0x2A0`) gets the move notice in `events` at once, before the next
     /// force moves (`0x009FB680` at `0x008DA091`, right after the move `0x0096C8D0`;
     /// [`CampaignMessage::YourArmyRetreatsRegion`]).
+    /// The faction's shroud is recomputed whole at the first placement only; the later ones add the
+    /// moved commanders' sight, which leaves the same cells ([`Self::place_character_in_run`]).
     ///
     /// A rule that names a force twice, or one that does not exist, ends the expulsion there (logged).
     pub(crate) fn expel_from_region(&mut self, f: FactionId, region: RegionId, events: &mut Vec<CampaignEvent>) {
         let rules = Arc::clone(&self.rules);
         let mut done: Vec<ForceId> = Vec::new();
+        // The faction whose sight a placement of this expulsion has recomputed.
+        let mut refreshed = None;
         loop {
             let mut writes = ModWrites::default();
             let next = rules.seams.region_expulsion.rule()(self, f, region, &done, &mut writes);
@@ -386,7 +390,7 @@ impl CampaignModel {
             }
             if let (Some(c), Some(to)) = (commander, e.to) {
                 // Placed by `0x0096C8D0` (`0x008DA072` army, `0x008DA1B2` navy, CONFIRMED by disassembly).
-                self.place_character(c, to);
+                self.place_character_in_run(c, to, &mut refreshed);
                 if e.notice
                     && let Some(ch) = self.world.characters.get(&c)
                 {

@@ -22,6 +22,7 @@ use super::events::CampaignEvent;
 use super::ids::{CharacterId, FactionId, ForceId, RecruitmentItemId, RegionId};
 use super::pathing::{Domain, GridPath};
 use super::rules::{TaxClass, OFF_ROAD_COST};
+use super::seams::EntryRequest;
 use super::world::{SlotRef, CampaignModel, CampaignUnit, ConstructionItem, MilitaryForce, RecruitmentItem, Stance};
 use crate::fixed::{Fixed20, ONE_RAW};
 
@@ -1847,6 +1848,16 @@ impl CampaignModel {
     /// +0x74 → character +0x2A0) is the settlement's owner (residence +0x10 `0x00B2B7D0`). The garrison's
     /// own faction is not checked (see [`Self::join_residence`]'s ORIGINAL BUG).
     pub fn army_may_enter(&self, force: ForceId, region: RegionId) -> bool {
+        self.ask_entry(EntryRequest::Army { force, region })
+    }
+
+    /// Asks the [`super::seams::RESIDENCE_ENTRY`] rule.
+    fn ask_entry(&self, request: EntryRequest) -> bool {
+        self.rules.seams.residence_entry.rule()(self, request)
+    }
+
+    /// [`EntryRequest::Army`] as the original answers it ([`Self::army_may_enter`]).
+    fn original_army_may_enter(&self, force: ForceId, region: RegionId) -> bool {
         let (Some(f), Some(r)) = (self.world.forces.get(&force), self.world.regions.get(&region)) else { return false };
         let garrisoned = r.garrison.is_some_and(|g| g != force && self.world.forces.contains_key(&g));
         !garrisoned || f.faction == r.owner
@@ -1861,6 +1872,11 @@ impl CampaignModel {
     /// handle at +0xD8), and the accompanying characters of both above 20 (`0x006A3110`), which the
     /// model does not keep.
     pub(crate) fn exchange_fits(&self, giver: ForceId, receiver: ForceId) -> bool {
+        self.ask_entry(EntryRequest::Exchange { giver, receiver })
+    }
+
+    /// [`EntryRequest::Exchange`] as the original answers it ([`Self::exchange_fits`]).
+    fn original_exchange_fits(&self, giver: ForceId, receiver: ForceId) -> bool {
         let (Some(g), Some(r)) = (self.world.forces.get(&giver), self.world.forces.get(&receiver)) else { return false };
         if g.is_navy != r.is_navy {
             return false;
@@ -1889,6 +1905,11 @@ impl CampaignModel {
     ///
     /// [`CampaignRules::residence_exempt_agents`]: super::rules::CampaignRules::residence_exempt_agents
     pub fn may_reside(&self, character: CharacterId, region: RegionId) -> bool {
+        self.ask_entry(EntryRequest::Character { character, region })
+    }
+
+    /// [`EntryRequest::Character`] as the original answers it ([`Self::may_reside`]).
+    fn original_may_reside(&self, character: CharacterId, region: RegionId) -> bool {
         let (Some(ch), Some(r)) = (self.world.characters.get(&character), self.world.regions.get(&region)) else { return false };
         let room = self.rules.limits.max_residence_characters as usize;
         if ch.faction == r.owner {
@@ -2897,6 +2918,18 @@ pub(super) enum LandRecruitPlace {
     Join(ForceId),
     /// A new army outside, on this free spot.
     Outside((Fixed20, Fixed20)),
+}
+
+/// The original's answer to who may go in ([`super::seams::ResidenceEntry`], its
+/// [`residence.entry`](super::seams::RESIDENCE_ENTRY) rule): the settlement's force fit `0x00B16700`
+/// for an army ([`CampaignModel::army_may_enter`]), its can-enter check `0x00B165B0` for a character
+/// ([`CampaignModel::may_reside`]) and the exchange fit `0x008B2720` for two forces.
+pub fn residence_entry_original(model: &CampaignModel, request: EntryRequest) -> bool {
+    match request {
+        EntryRequest::Army { force, region } => model.original_army_may_enter(force, region),
+        EntryRequest::Character { character, region } => model.original_may_reside(character, region),
+        EntryRequest::Exchange { giver, receiver } => model.original_exchange_fits(giver, receiver),
+    }
 }
 
 /// Straight-line distance between two fixed-point positions, in map units (f64 maths from the
