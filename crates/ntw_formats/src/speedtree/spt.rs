@@ -917,9 +917,9 @@ impl SptFile {
                     fl.t16002 = c.f32()?;
                     c.expect(16003, "malformed flare info")?;
                     fl.t16003 = c.i32()?;
-                    for k in 0..9 {
+                    for (k, slot) in fl.rest.iter_mut().enumerate() {
                         c.expect(16004 + k as u32, "malformed flare info")?;
-                        fl.rest[k] = c.f32()?;
+                        *slot = c.f32()?;
                     }
                     l.supplemental.flare = Some(fl);
                 }

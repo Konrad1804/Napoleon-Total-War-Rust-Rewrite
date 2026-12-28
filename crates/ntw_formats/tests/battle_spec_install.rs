@@ -125,7 +125,7 @@ fn armies_face_each_other() {
             let n = us.len().max(1) as f32;
             (us.iter().map(|u| u.position.0).sum::<f32>() / n, us.iter().map(|u| u.position.1).sum::<f32>() / n)
         };
-        for ai in 0..2 {
+        for ai in [0, 1] {
             let (me, them) = (centre(ai), centre(1 - ai));
             let (dx, dy) = (them.0 - me.0, them.1 - me.1);
             let len = dx.hypot(dy);

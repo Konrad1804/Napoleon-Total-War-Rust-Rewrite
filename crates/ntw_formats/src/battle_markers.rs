@@ -688,13 +688,13 @@ impl FarmManager {
             }
             out.tile_sets.push(FarmTileSet { transform: [t(0)?, t(1)?, t(2)?], template, cells });
         }
-        for list in 0..2 {
+        for farms in &mut out.farms {
             for _ in 0..int(c.next())? {
                 let r = named_record(c.next(), "FARM_INSTANCE")?;
                 let placement = owner_instance(named_record(r.get(0), "FARM_DATA_ITEM_OWNER_INSTANCE")?)?;
                 let n = r.get_u32(1).unwrap_or(0) as usize;
                 let pieces = (0..n).map(|k| (r.get_u32(2 + 2 * k).unwrap_or(0), r.get_u32(3 + 2 * k).unwrap_or(0))).collect();
-                out.farms[list].push(FarmInstance {
+                farms.push(FarmInstance {
                     placement,
                     pieces,
                     flag: r.get_bool(2 + 2 * n).unwrap_or(false),
