@@ -290,8 +290,13 @@ needs a refit later. Vanilla runs the original's 1:1 rule. Code: `ntw_sim::seam`
   the campaign script host, which owns the model (no cycle). It gets a read-only view of the model and
   `prev` as a callable, has no `os`, `io` or clock, and changes state only through `ModWrites`. A script
   that errors is logged once and the call falls back to `prev`.
+  **Rule: Lua rule state keeps no globals between calls.** Such state is not saved and not hashed, so a
+  reloaded game or another peer would diverge; anything a script must remember goes in `ModState`.
 - **New mechanics** (not a changed rule) use the same pieces: their state in `ModState`, their work in a
   turn or battle phase seam whose original is a no-op (e.g. `turn.region_round_end`), extended by the mod.
+  **Rule: a seam that does nothing in vanilla can only write `ModState`.** A new mechanic therefore changes
+  vanilla state only through `ModWrites` into `ModState`, which is saved and hashed; it never writes the
+  model's own fields, so vanilla's results stay the original's.
 - **Mod-owned state:** `CampaignModel::mod_state` (`ModState`): values (`Bool`, `Int`, `Float`, `Text`,
   `List`) by `ModKey { owner, scope, name }`, scope = campaign, faction, region, character or force, in a
   `BTreeMap`. Saved in our own save (missing in an older save: empty), never capped; not written to the

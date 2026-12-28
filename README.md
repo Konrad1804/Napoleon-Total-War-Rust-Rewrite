@@ -86,6 +86,8 @@ cargo run -p napoleon
 
 This plays the intro movies and opens the main menu. Add `--release` for full speed; debug builds stay playable.
 
+Linux setup, where the original game is found, the user folder, logs and every command-line switch are in [`docs/BUILDING_AND_RUNNING.md`](docs/BUILDING_AND_RUNNING.md).
+
 ### Command-line options
 
 Most are for testing and jump past the menus. Pass them after `--`:
