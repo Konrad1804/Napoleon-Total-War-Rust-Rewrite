@@ -1028,6 +1028,10 @@ fn write_family(r: &mut EsfRecord, fam: &ntw_sim::campaign::family::Family) {
         l.children = names.iter().map(|s| EsfNode::Utf16String(s.clone())).collect();
         l
     };
+    // The original's record holds ten members and four children each.
+    if !fam.more_children.is_empty() || fam.members.iter().any(|m| m.children > 4) {
+        log::warn!("save: a family has more than the save format's 4 children; only the first 4 are written");
+    }
     let mut k = 0;
     for c in r.children.iter_mut() {
         let EsfNode::Record(m) = c else { continue };
@@ -1040,7 +1044,7 @@ fn write_family(r: &mut EsfRecord, fam: &ntw_sim::campaign::family::Family) {
         m.children[0] = EsfNode::Record(Box::new(locs(&loc0, &x.names)));
         set(m, 1, EsfNode::Bool(x.male));
         set(m, 2, EsfNode::Bool(x.exists));
-        set(m, 3, EsfNode::U8(x.children));
+        set(m, 3, EsfNode::U8(x.children.min(4) as u8));
         set(m, 4, EsfNode::I32(x.trait_4));
         set(m, 5, EsfNode::I32(x.age));
         set(m, 6, EsfNode::I32(x.regnal));

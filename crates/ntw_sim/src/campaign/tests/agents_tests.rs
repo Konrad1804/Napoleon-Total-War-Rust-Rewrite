@@ -160,7 +160,7 @@ fn the_family_year_follows_the_out_of_game_flag() {
         if region {
             m.world.regions.get_mut(&RegionId(11)).unwrap().owner = C;
         }
-        let mut family = Family { members: vec![FamilyMember::default(); 10], ordinals: Vec::new(), female_heirs: false };
+        let mut family = Family { members: vec![FamilyMember::default(); 10], ordinals: Vec::new(), female_heirs: false, more_children: Vec::new() };
         family.members[LEADER] = FamilyMember { names: vec!["Karl".into()], male: true, exists: true, age: 60, ..Default::default() };
         let d = m.world.faction_details.entry(C).or_default();
         d.family = Some(family);
@@ -185,7 +185,7 @@ fn the_rebels_have_no_family_year() {
         if rebel {
             m.world.factions.get_mut(&C).unwrap().key.clear();
         }
-        let mut family = Family { members: vec![FamilyMember::default(); 10], ordinals: Vec::new(), female_heirs: false };
+        let mut family = Family { members: vec![FamilyMember::default(); 10], ordinals: Vec::new(), female_heirs: false, more_children: Vec::new() };
         family.members[LEADER] = FamilyMember { names: vec!["Karl".into()], male: true, exists: true, age: 60, ..Default::default() };
         let d = m.world.faction_details.entry(C).or_default();
         d.family = Some(family);

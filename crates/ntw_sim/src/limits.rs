@@ -35,6 +35,8 @@ pub const KEY_MAX_RESIDENCE_CHARACTERS: &str = "max_residence_characters";
 pub const KEY_MAX_RECRUITMENT_QUEUE: &str = "max_recruitment_queue";
 /// `_kv_rules` key: the highest road level ([`GameLimits::max_road_level`]).
 pub const KEY_MAX_ROAD_LEVEL: &str = "max_road_level";
+/// `_kv_rules` key: children a family member has ([`GameLimits::max_children`]).
+pub const KEY_MAX_CHILDREN: &str = "max_children";
 
 /// The player's unit-size setting in the preferences: the float `campaign_unit_multiplier`
 /// (preference id 0x6D, registered with 0.75 at `0x004032D0`; CONFIRMED). It holds the scale
@@ -70,6 +72,9 @@ pub const ORIGINAL_MAX_RESIDENCE_CHARACTERS: u32 = 20;
 pub const ORIGINAL_MAX_RECRUITMENT_QUEUE: u32 = 10;
 /// Road levels 0..=3: `road_level_0..3_action_point_cost` in `campaign_variables`.
 pub const ORIGINAL_MAX_ROAD_LEVEL: u32 = 3;
+/// Children per family member: the family's four child slots and a member's four birth ages
+/// (`FAMILY::MONARCHY_INFO_CHARACTER` #7..#10, loader `0x008C2390`, CONFIRMED layout).
+pub const ORIGINAL_MAX_CHILDREN: u32 = 4;
 
 /// The gameplay caps (see the module docs). Lists read from data always have their entries; a
 /// hand-built empty list reads as scale 1.0, its last naval entry as 20 and funds as 0.
@@ -98,6 +103,8 @@ pub struct GameLimits {
     /// The highest road level (`max_road_level`): 3. Level `n` costs
     /// `road_level_<n>_action_point_cost` movement points per map unit.
     pub max_road_level: u32,
+    /// Children a family member has (`max_children`): 4.
+    pub max_children: u32,
 }
 
 impl Default for GameLimits {
@@ -112,6 +119,7 @@ impl Default for GameLimits {
             max_residence_characters: ORIGINAL_MAX_RESIDENCE_CHARACTERS,
             max_recruitment_queue: ORIGINAL_MAX_RECRUITMENT_QUEUE,
             max_road_level: ORIGINAL_MAX_ROAD_LEVEL,
+            max_children: ORIGINAL_MAX_CHILDREN,
         }
     }
 }
@@ -214,6 +222,7 @@ mod tests {
         assert_eq!((l.max_setup_units(false), l.max_setup_units(true)), (20, 20));
         assert_eq!(l.max_recruitment_queue, 10);
         assert_eq!(l.max_road_level, 3);
+        assert_eq!(l.max_children, 4);
     }
 
     /// The unit-size setting is a scale (the float preference `campaign_unit_multiplier`, id 0x6D):

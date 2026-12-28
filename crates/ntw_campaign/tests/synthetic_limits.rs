@@ -21,6 +21,7 @@ use ntw_sim::battle::rules::KvRules;
 use ntw_sim::battle::shooting::MissileWeapon;
 use ntw_sim::calendar::{Calendar, Date, HALF_EARLY};
 use ntw_sim::campaign::details::{AttitudeFactor, Relationship, ATTITUDE_FACTORS};
+use ntw_sim::campaign::family::{Family, FamilyMember};
 use ntw_sim::campaign::pathing::{CellKind, PathGrid};
 use ntw_sim::campaign::population::PopulationState;
 use ntw_sim::campaign::rules::{BuildingRules, CampaignRules, ForceCaps, UnitRules};
@@ -75,7 +76,7 @@ fn offset(p: Pos, dx: i32, dz: i32) -> Pos {
 
 /// A mod's caps: 40 units per army and fleet.
 fn limits() -> GameLimits {
-    GameLimits { max_land_units: UNITS_PER_ARMY, max_naval_units: vec![UNITS_PER_ARMY], max_recruitment_queue: QUEUE, max_road_level: 4, ..GameLimits::default() }
+    GameLimits { max_land_units: UNITS_PER_ARMY, max_naval_units: vec![UNITS_PER_ARMY], max_recruitment_queue: QUEUE, max_road_level: 4, max_children: 6, ..GameLimits::default() }
 }
 
 fn rules() -> CampaignRules {
@@ -342,6 +343,11 @@ fn a_campaign_far_past_the_originals_counts_plays_and_saves() {
     timed("round", || end_round(&mut m));
     let key = m.world.regions[&home].key.clone();
     m.world.regions.get_mut(&home).expect("home").road = Some(BuildingRef { level_key: ROAD.into(), health: 100 });
+    // A family with six children (a mod's limit).
+    let mut family = Family { members: vec![FamilyMember::default(); 10], ordinals: Vec::new(), female_heirs: false, more_children: vec![FamilyMember::default(); 2] };
+    family.members[0].children = 6;
+    family.members[0].set_child_age(5, 41);
+    m.world.faction_details.get_mut(&HUMAN).expect("details").family = Some(family);
     // A queue past the original's ten items is full at the mod's limit, and stays so through save and load.
     let order = CampaignCommand::Recruit { region: home, unit_key: UNIT.into(), target: None };
     for _ in 0..QUEUE {
@@ -349,6 +355,9 @@ fn a_campaign_far_past_the_originals_counts_plays_and_saves() {
     }
     assert_eq!(m.apply(order.clone()), Err(CommandError::NoRecruitmentCapacity));
     let mut loaded = save_and_load(&m);
+    let fam = |m: &CampaignModel| m.world.faction_details[&HUMAN].family.clone();
+    assert_eq!(fam(&loaded), fam(&m));
+    assert_eq!(fam(&loaded).map(|f| (f.more_children.len(), f.members[0].child_age(5))), Some((2, 41)));
     assert_eq!(loaded.world.regions[&home].recruitment_queue.len(), QUEUE as usize);
     assert_eq!(loaded.clone().apply(order), Err(CommandError::NoRecruitmentCapacity));
     assert_eq!((loaded.road_level(&key), loaded.rules.road_cost(4)), (4, 0.25));

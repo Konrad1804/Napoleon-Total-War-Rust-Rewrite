@@ -567,11 +567,12 @@ pub(crate) fn read_family(fam: &EsfRecord) -> Option<ntw_sim::campaign::family::
                 names: loc_strings(r.get(0)),
                 male: int(1) != 0,
                 exists: int(2) != 0,
-                children: int(3) as u8,
+                children: int(3) as u32,
                 trait_4: int(4) as i32,
                 age: int(5) as i32,
                 regnal: int(6) as i32,
                 child_ages: [int(7) as i32, int(8) as i32, int(9) as i32, int(10) as i32],
+                more_child_ages: Vec::new(),
                 portrait: r
                     .get(11)
                     .and_then(EsfNode::as_record)
@@ -588,7 +589,7 @@ pub(crate) fn read_family(fam: &EsfRecord) -> Option<ntw_sim::campaign::family::
     if members.len() != 10 {
         return None;
     }
-    let mut out = Family { members, ordinals: Vec::new(), female_heirs: false };
+    let mut out = Family { members, ordinals: Vec::new(), female_heirs: false, more_children: Vec::new() };
     let heir = fam.values().find_map(|v| match v {
         EsfNode::U8(x) => Some(*x),
         _ => None,

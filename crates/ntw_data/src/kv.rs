@@ -699,6 +699,7 @@ pub fn game_limits(table: &KvTable, warnings: &mut Vec<String>) -> ntw_sim::limi
         max_residence_characters: single(KEY_MAX_RESIDENCE_CHARACTERS, d.max_residence_characters),
         max_recruitment_queue: single(KEY_MAX_RECRUITMENT_QUEUE, d.max_recruitment_queue),
         max_road_level: single(KEY_MAX_ROAD_LEVEL, d.max_road_level),
+        max_children: single(KEY_MAX_CHILDREN, d.max_children),
     }
 }
 
@@ -873,6 +874,7 @@ mod tests {
             ("max_residence_characters", 25.0),
             ("max_recruitment_queue", 15.0),
             ("max_road_level", 4.0),
+            ("max_children", 6.0),
             ("max_naval_units_4", 40.0),
             ("max_naval_units_0", 6.0),
             ("custom_battle_funds_land_3", 20000.0),
@@ -887,6 +889,7 @@ mod tests {
         assert_eq!((l.max_land_units, l.max_reinforcement_units, l.max_residence_characters), (40, 30, 25));
         assert_eq!(l.max_recruitment_queue, 15);
         assert_eq!(l.max_road_level, 4);
+        assert_eq!(l.max_children, 6);
         // `_2`, `_3` missing: they keep the original's; `_4` is appended.
         assert_eq!(l.max_naval_units, [6, 8, 10, 20, 40]);
         assert_eq!(l.custom_battle_funds_land, [5000, 10000, 14000, 20000]);
