@@ -1413,7 +1413,7 @@ fn write_taxes(f: &mut EsfRecord, faction: &Faction, model: &CampaignModel) {
 
 /// The model's stances into `DIPLOMACY_RELATIONSHIP` #4 (CONFIRMED position). When a stance
 /// changes, the stored one moves to #20 (INFERRED "previous stance"). #18, the scripted diplomacy
-/// permissions (`Relationship::diplomacy_options`, the u32[14] at relationship +0x7EC that
+/// permissions (`Relationship::diplomacy_options`, the u32\[14\] at relationship +0x7EC that
 /// `force_diplomacy` sets, `0x00B28670`), and the treaty money #8 / #9 / #14 (`write_treaty_money`)
 /// are written from the model. The other fields are kept.
 fn write_stances(f: &mut EsfRecord, faction: &Faction, model: &CampaignModel) {
@@ -2175,8 +2175,8 @@ fn manager(r: &mut EsfRecord, slot: RecruitmentManager) -> Option<&mut EsfRecord
     array_mut(manager_record(r, slot)?, "REGION_RECRUITMENT_ITEM_ARRAY")
 }
 
-/// `BUILDING_MANAGER` v1 = {bool has building, [BUILDING], bool has construction,
-/// [BUILDING_CONSTRUCTION_ITEM]} (CONFIRMED in the user's saves).
+/// `BUILDING_MANAGER` v1 = {bool has building, `BUILDING`, bool has construction,
+/// `BUILDING_CONSTRUCTION_ITEM`} (CONFIRMED in the user's saves).
 fn write_building_manager(
     slot: &mut EsfRecord,
     building: Option<&BuildingRef>,

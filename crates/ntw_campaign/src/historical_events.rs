@@ -16,7 +16,7 @@
 //! A grouping is not in `groupings` either when one of its junction members is not in its table
 //! (`groupings`' own converter `0x00F56770` builds no record for it).
 //!
-//! The database part is [`rules`] (called by [`crate::rules`]); the localisation part is
+//! The database part is [`rules`] (called by `crate::rules`); the localisation part is
 //! [`attach`] (called when a campaign opens).
 
 use std::collections::BTreeMap;

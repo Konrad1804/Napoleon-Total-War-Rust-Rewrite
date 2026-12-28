@@ -9,7 +9,7 @@
 //!   `CAMPAIGN_PREOPEN_MAP_INFO`, and with newer record versions (W3 §4).
 //!
 //! This crate reads either file and builds the simulation's
-//! [`CampaignModel`](ntw_sim::campaign::CampaignModel): factions, diplomacy, treasury, regions,
+//! [`CampaignModel`]: factions, diplomacy, treasury, regions,
 //! settlements, buildings, characters, armies, navies, units, the calendar and the RNG state.
 //!
 //! ```no_run

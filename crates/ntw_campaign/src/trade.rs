@@ -1,7 +1,7 @@
 //! The saved international trade routes and their accumulated value (SAVE_COMPAT.md §12).
 //!
 //! `CAMPAIGN_TRADE_MANAGER/INTERNATIONAL_TRADE_ROUTES[]` = {utf16 exporter key,
-//! [FACTION_INTERNATIONAL_TRADE_ROUTES_ARRAY] of `INTERNATIONAL_TRADE_ROUTE` v3}. A route record is
+//! `FACTION_INTERNATIONAL_TRADE_ROUTES_ARRAY` of `INTERNATIONAL_TRADE_ROUTE` v3}. A route record is
 //! written by `0x00AFD490` (CONFIRMED field order): u32 `n` (+0xC) and `n` waypoints {i32 region
 //! id, coord, u32, u32, bool}, bool (+0x14, the capital port flag: `TradePath::capital_port`), u32[] (+0x24), seven u32 (+0x28 .. +0x40), u32[],
 //! u32 count with its items (the commerce-raid list +0x58..+0x64: per entry i32 amount, u32 raiding
@@ -41,7 +41,7 @@ pub struct Route {
     pub exporter: FactionId,
     /// The region of the last waypoint.
     pub last_region: RegionId,
-    /// The accumulated value (+0x3C, an `int` stored as a u32 node: see [`accumulated_i32`]).
+    /// The accumulated value (+0x3C, an `int` stored as a u32 node: see `accumulated_i32`).
     pub accumulated: i32,
     /// The length of the commerce-raid list (+0x60, the u32 count after the u32[] at +0x4C), if the record has one.
     pub raids: Option<u32>,
@@ -216,7 +216,7 @@ fn node_positions(t: &EsfRecord, m: &CampaignModel) -> BTreeMap<u32, (Fixed20, F
 pub type PairPaths = BTreeMap<(FactionId, FactionId), Vec<TradePath>>;
 
 /// The routes' paths and commodity volumes per (exporter, importer), in file order, and the
-/// commodity prices (`CAMPAIGN_TRADE_MANAGER` #4, u32[8]; CONFIRMED: `Σ volume × price` equals
+/// commodity prices (`CAMPAIGN_TRADE_MANAGER` #4, u32\[8\]; CONFIRMED: `Σ volume × price` equals
 /// every route's stored commodity part, `trade_value_parts_match_the_files`).
 pub fn read_paths(esf: &EsfFile, m: &CampaignModel) -> (PairPaths, Vec<u32>) {
     let mut out: BTreeMap<(FactionId, FactionId), Vec<TradePath>> = BTreeMap::new();
@@ -280,9 +280,9 @@ pub fn stored_parts(esf: &EsfFile) -> Vec<(FactionId, RegionId, [u32; 6], Vec<u3
 pub const PRICES: usize = 4;
 
 /// Each faction's domestic routes (`DOMESTIC_TRADE_ROUTES[]` = {utf16 faction key,
-/// [FACTION_DOMESTIC_TRADE_ROUTES_ARRAY] of {`DOMESTIC_TRADE_ROUTE` v1, u32}}). A route record is
+/// `FACTION_DOMESTIC_TRADE_ROUTES_ARRAY` of {`DOMESTIC_TRADE_ROUTE` v1, u32}}). A route record is
 /// bool, utf16, coord2d, u32 `n`, `n` waypoints {i32 region id (0 at a trade node), coord, u32
-/// from, u32 to, bool sea}, bool, u32[8] volumes, u32, i32 (layout read from the files; the
+/// from, u32 to, bool sea}, bool, u32\[8\] volumes, u32, i32 (layout read from the files; the
 /// volumes add up to what the faction's international routes carry, e.g. Britain in eur).
 pub fn read_domestic(esf: &EsfFile, m: &CampaignModel) -> BTreeMap<FactionId, Vec<TradePath>> {
     let mut out: BTreeMap<FactionId, Vec<TradePath>> = BTreeMap::new();
@@ -463,7 +463,7 @@ pub fn attach_map(m: &mut CampaignModel, map: &ntw_formats::campaign_map::Region
 /// area).
 ///
 /// An open-format map (`RegionMap::settlement_outlines` is `Some`) has no areas: each region takes
-/// the outlines listed under its key, or else [`derived_outline`] around its settlement. The derived
+/// the outlines listed under its key, or else `derived_outline` around its settlement. The derived
 /// ones, and listed names that are no region, are each reported in one warning.
 pub fn attach_settlement_areas(m: &mut CampaignModel, map: &ntw_formats::campaign_map::RegionMap) {
     if let Some(listed) = &map.settlement_outlines {
@@ -647,7 +647,7 @@ fn adjacency_land_masses(regions: &[RegionId], neighbours: &BTreeMap<RegionId, V
 /// does, so leaving that piece out and reading the rest is PROVISIONAL).
 ///
 /// An open-format map (`RegionMap::settlement_outlines` is `Some`) has no map areas to test: its land
-/// masses come from the regions' land neighbours instead ([`adjacency_land_masses`], so
+/// masses come from the regions' land neighbours instead (`adjacency_land_masses`, so
 /// [`attach_region_neighbours`] runs first).
 pub fn attach_land_masses(m: &mut CampaignModel, map: &ntw_formats::campaign_map::RegionMap) {
     let w = &mut m.world;
