@@ -61,8 +61,7 @@ fn decode_movie(vfs: &Vfs, path: &str) -> Result<(BinkHeader, Vec<TrackResult>),
             end += 1;
         }
         let win = vfs.read_range(path, start, bytes as usize).map_err(|e| e.to_string())?;
-        for f in i..end {
-            let fe = h.frames[f];
+        for (f, &fe) in h.frames.iter().enumerate().take(end).skip(i) {
             let o = (fe.offset as u64 - start) as usize;
             let pk = split_packet(&win[o..o + fe.size as usize], nt).map_err(|e| format!("frame {f}: {e}"))?;
             for t in 0..nt {
