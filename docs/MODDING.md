@@ -7,6 +7,34 @@ Each part names the module that does the work, so the code is the final word.
 Mods are read at start-up, never written into the install. The game still needs its own
 install (the Steam folder) for every asset you do not replace.
 
+## Your first mod
+
+No Rust is needed for this. You need your install, and a build of the program (see
+[BUILDING_AND_RUNNING.md](BUILDING_AND_RUNNING.md)). On Linux, set `NAPOLEON_INSTALL_DIR` to the
+install folder first.
+
+1. **Copy an example mod into a folder of your own.** `gentle_morale` changes two morale values.
+   PowerShell: `mkdir my_mods; Copy-Item -Recurse example_mods\gentle_morale my_mods\`
+   Linux: `mkdir my_mods && cp -r example_mods/gentle_morale my_mods/`
+2. **Check that it is seen.** This prints the layers in priority order, `my_mods\gentle_morale`
+   among them, then exits:
+   `cargo run -p napoleon -- --mods my_mods --list-mods`
+3. **Start the game with it.** `cargo run -p napoleon -- --mods my_mods`. A broken mod is skipped
+   with a warning and the game still starts. The log is in `logs`: `%APPDATA%\NapoleonRust\logs`
+   on Windows, `~/.local/share/NapoleonRust/logs` on Linux.
+4. **Change a value.** The table file is binary, and no editor writes it yet (the DB editor is
+   BACKLOG section 11). The only writer today is the example test. In
+   `crates/ntw_data/tests/mods.rs`, change `("charge_bonus", 7.0)` in `EXAMPLE_MODS` to `9.0`, then:
+   PowerShell: `$env:WRITE_EXAMPLE_MODS=1; cargo test -p ntw_data --test mods example_mods`
+   Linux: `WRITE_EXAMPLE_MODS=1 cargo test -p ntw_data --test mods example_mods`
+   The test rewrites the file in `example_mods`. Delete `my_mods\gentle_morale`, copy the mod
+   again (step 1) and start the game (step 3). To undo the example, run
+   `git checkout -- example_mods crates/ntw_data/tests/mods.rs`.
+5. **Turn it off.** Start with `--no-mods` (the install alone), delete `my_mods\gentle_morale`, or
+   leave it out of `my_mods\load_order.txt`. Without that file every folder loads, in name order.
+   Without `--mods` the program reads the `mods` folder next to it (`target\debug\mods` after
+   `cargo run`).
+
 ## 1. Where mods go
 
 There are two ways to activate a mod. Both can be used together.

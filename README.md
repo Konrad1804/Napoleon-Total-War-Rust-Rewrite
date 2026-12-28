@@ -48,6 +48,8 @@ Not there yet: campaign battles started from the map, naval battles, siege battl
 3. **Moddable.** Mods for the original (`.pack` files and `user.script.txt` mod lines) will load the same way. A content folder will let you add or override data, text, textures, models, scripts and maps, and open formats such as glTF models and higher-resolution textures will work alongside the original ones.
 4. **Its own multiplayer.** It does not connect to the original game's multiplayer, and there is no Steam integration.
 
+New to modding? [Make your first mod](docs/MODDING.md#your-first-mod) in a few steps.
+
 ## How it is built
 
 The original game's behaviour is studied, written down in plain-language notes, and then implemented as new Rust code. File formats are worked out from the game's own files; rules and formulas from its executable, then tested against data and saves from the original. The project contains no code or assets from the original game.
