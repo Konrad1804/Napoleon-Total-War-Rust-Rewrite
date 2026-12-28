@@ -1,0 +1,29 @@
+# Example mods
+
+Small mods that show how to change the game with data. Each folder here is one mod: its files sit
+at the same paths as in the game's packs. The numbers are our own.
+
+| mod | what it changes |
+|---|---|
+| `gentle_morale` | two rows of `_kv_morale`: `charge_bonus`, `waver_base_timeout` |
+
+## Try one
+
+Copy the mod's folder into your `mods` folder, or start the game with `--mods example_mods` to load
+all of them (`--list-mods` shows what was loaded).
+
+## How a row override works
+
+A table file with its **own name** in `db/<table>_tables/` is merged with the game's table by key:
+only the rows it holds change. A file with the game's own name replaces the whole table. The leading
+`!` is just a naming habit that keeps it apart from the game's file.
+
+## Add an example
+
+1. Add one line to `EXAMPLE_MODS` in `crates/ntw_data/tests/mods.rs`: folder name, table, rows.
+2. Write the table file: `WRITE_EXAMPLE_MODS=1 cargo test -p ntw_data --test mods example_mods`
+   (PowerShell: set `$env:WRITE_EXAMPLE_MODS=1` first).
+3. Add it to the table above.
+
+The line in step 1 handles key-value tables (`_kv_rules`, `_kv_morale`, `_kv_fatigue`). A mod of
+another table needs its own row writer in that test.
