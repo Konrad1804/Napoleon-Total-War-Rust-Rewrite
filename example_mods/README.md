@@ -8,6 +8,7 @@ at the same paths as in the game's packs. The numbers are our own.
 | `gentle_morale` | two rows of `_kv_morale`: `charge_bonus`, `waver_base_timeout` |
 | `long_battles` | six rows of `_kv_fatigue`: the `threshold_*` values from `threshold_active` up to `threshold_max`, all higher and in rising order. Soldiers pass into each tired state later, so a battle wears them down more slowly |
 | `deadly_volleys` | two rows of `_kv_morale`: `ume_concerned_attacked_by_projectile`, `ume_concerned_attacked_by_artillery`, both more negative. Units shot at by muskets or guns lose more morale per volley, so they waver and break sooner |
+| `bigger_battles` | six rows of `_kv_rules`: `custom_battle_funds_land_0..2` and `custom_battle_funds_naval_0..2`, each about a quarter above the defaults in `ntw_sim`'s `limits.rs`. A custom battle starts with more money for each army or fleet size |
 
 ## Try one
 

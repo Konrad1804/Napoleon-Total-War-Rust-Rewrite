@@ -464,6 +464,18 @@ const EXAMPLE_MODS: &[(&str, &str, Rows)] =
             "_kv_morale",
             &[("ume_concerned_attacked_by_projectile", -6.0), ("ume_concerned_attacked_by_artillery", -10.0)],
         ),
+        (
+            "bigger_battles",
+            "_kv_rules",
+            &[
+                ("custom_battle_funds_land_0", 6250.0),
+                ("custom_battle_funds_land_1", 12500.0),
+                ("custom_battle_funds_land_2", 17500.0),
+                ("custom_battle_funds_naval_0", 6250.0),
+                ("custom_battle_funds_naval_1", 17500.0),
+                ("custom_battle_funds_naval_2", 30000.0),
+            ],
+        ),
     ];
 
 /// A key-value table file (`_kv_morale` and friends): string key, float value.
