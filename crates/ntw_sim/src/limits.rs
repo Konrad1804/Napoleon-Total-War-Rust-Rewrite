@@ -33,6 +33,8 @@ pub const KEY_MAX_REINFORCEMENT_UNITS: &str = "max_reinforcement_units";
 pub const KEY_MAX_RESIDENCE_CHARACTERS: &str = "max_residence_characters";
 /// `_kv_rules` key: items one recruitment queue holds ([`GameLimits::max_recruitment_queue`]).
 pub const KEY_MAX_RECRUITMENT_QUEUE: &str = "max_recruitment_queue";
+/// `_kv_rules` key: the highest road level ([`GameLimits::max_road_level`]).
+pub const KEY_MAX_ROAD_LEVEL: &str = "max_road_level";
 
 /// The player's unit-size setting in the preferences: the float `campaign_unit_multiplier`
 /// (preference id 0x6D, registered with 0.75 at `0x004032D0`; CONFIRMED). It holds the scale
@@ -66,6 +68,8 @@ pub const ORIGINAL_MAX_REINFORCEMENT_UNITS: u32 = 20;
 pub const ORIGINAL_MAX_RESIDENCE_CHARACTERS: u32 = 20;
 /// The most items a recruitment queue holds (`0x00B62040`: full when its count is above 9, CONFIRMED).
 pub const ORIGINAL_MAX_RECRUITMENT_QUEUE: u32 = 10;
+/// Road levels 0..=3: `road_level_0..3_action_point_cost` in `campaign_variables`.
+pub const ORIGINAL_MAX_ROAD_LEVEL: u32 = 3;
 
 /// The gameplay caps (see the module docs). Lists read from data always have their entries; a
 /// hand-built empty list reads as scale 1.0, its last naval entry as 20 and funds as 0.
@@ -91,6 +95,9 @@ pub struct GameLimits {
     /// Items one recruitment queue holds, per region and kind (land or naval) and per commander
     /// (`max_recruitment_queue`): 10.
     pub max_recruitment_queue: u32,
+    /// The highest road level (`max_road_level`): 3. Level `n` costs
+    /// `road_level_<n>_action_point_cost` movement points per map unit.
+    pub max_road_level: u32,
 }
 
 impl Default for GameLimits {
@@ -104,6 +111,7 @@ impl Default for GameLimits {
             max_reinforcement_units: ORIGINAL_MAX_REINFORCEMENT_UNITS,
             max_residence_characters: ORIGINAL_MAX_RESIDENCE_CHARACTERS,
             max_recruitment_queue: ORIGINAL_MAX_RECRUITMENT_QUEUE,
+            max_road_level: ORIGINAL_MAX_ROAD_LEVEL,
         }
     }
 }
@@ -205,6 +213,7 @@ mod tests {
         assert_eq!((l.unit_scale_step(-2), l.unit_scale_step(2), l.unit_scale_step(9)), (0, 2, 3));
         assert_eq!((l.max_setup_units(false), l.max_setup_units(true)), (20, 20));
         assert_eq!(l.max_recruitment_queue, 10);
+        assert_eq!(l.max_road_level, 3);
     }
 
     /// The unit-size setting is a scale (the float preference `campaign_unit_multiplier`, id 0x6D):

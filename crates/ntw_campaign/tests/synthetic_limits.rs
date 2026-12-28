@@ -23,7 +23,7 @@ use ntw_sim::calendar::{Calendar, Date, HALF_EARLY};
 use ntw_sim::campaign::details::{AttitudeFactor, Relationship, ATTITUDE_FACTORS};
 use ntw_sim::campaign::pathing::{CellKind, PathGrid};
 use ntw_sim::campaign::population::PopulationState;
-use ntw_sim::campaign::rules::{CampaignRules, ForceCaps, UnitRules};
+use ntw_sim::campaign::rules::{BuildingRules, CampaignRules, ForceCaps, UnitRules};
 use ntw_sim::campaign::world::Terrain;
 use ntw_sim::campaign::{
     BuildingRef, CampaignCommand, CampaignEvent, CampaignModel, CampaignUnit, Character, CharacterId, CharacterKind, CommandError, Faction,
@@ -45,6 +45,8 @@ const REGION_SIZE: u32 = 4;
 
 const UNIT: &str = "synthetic_unit";
 const LEVEL: &str = "test_building_level";
+/// A road building one level past the original's top.
+const ROAD: &str = "synthetic_road";
 /// The human faction and its enemy (neighbours on the map).
 const HUMAN: FactionId = FactionId(1);
 const ENEMY: FactionId = FactionId(2);
@@ -73,12 +75,15 @@ fn offset(p: Pos, dx: i32, dz: i32) -> Pos {
 
 /// A mod's caps: 40 units per army and fleet.
 fn limits() -> GameLimits {
-    GameLimits { max_land_units: UNITS_PER_ARMY, max_naval_units: vec![UNITS_PER_ARMY], max_recruitment_queue: QUEUE, ..GameLimits::default() }
+    GameLimits { max_land_units: UNITS_PER_ARMY, max_naval_units: vec![UNITS_PER_ARMY], max_recruitment_queue: QUEUE, max_road_level: 4, ..GameLimits::default() }
 }
 
 fn rules() -> CampaignRules {
     let mut rules = CampaignRules::test_rules();
     rules.limits = limits();
+    rules.variables.insert("road_level_4_action_point_cost".into(), 0.25);
+    let road = BuildingRules { level: 3, ..rules.buildings[LEVEL].clone() };
+    rules.buildings.insert(ROAD.into(), road);
     let unit = UnitRules { men: MEN_PER_UNIT, ..rules.units["test_unit"].clone() };
     rules.units.insert(UNIT.into(), unit);
     rules.buildings.get_mut(LEVEL).expect("fixture building").units_allowed.push(UNIT.into());
@@ -335,6 +340,8 @@ fn a_campaign_far_past_the_originals_counts_plays_and_saves() {
 
     // Another round after the battle, then the save plays on as the campaign it was made from.
     timed("round", || end_round(&mut m));
+    let key = m.world.regions[&home].key.clone();
+    m.world.regions.get_mut(&home).expect("home").road = Some(BuildingRef { level_key: ROAD.into(), health: 100 });
     // A queue past the original's ten items is full at the mod's limit, and stays so through save and load.
     let order = CampaignCommand::Recruit { region: home, unit_key: UNIT.into(), target: None };
     for _ in 0..QUEUE {
@@ -344,6 +351,7 @@ fn a_campaign_far_past_the_originals_counts_plays_and_saves() {
     let mut loaded = save_and_load(&m);
     assert_eq!(loaded.world.regions[&home].recruitment_queue.len(), QUEUE as usize);
     assert_eq!(loaded.clone().apply(order), Err(CommandError::NoRecruitmentCapacity));
+    assert_eq!((loaded.road_level(&key), loaded.rules.road_cost(4)), (4, 0.25));
     // What a save leaves out by design (`CampaignModel::saved_state_hash`).
     m.script_rngs = Default::default();
     m.world.region_gains.clear();

@@ -1134,12 +1134,13 @@ impl CampaignModel {
         Ok(c)
     }
 
-    /// The road level (0..=3) of a region: the level index + 1 of its `sRoads` road-slot building,
+    /// The road level (0..=[`GameLimits::max_road_level`](crate::limits::GameLimits::max_road_level), 3 in the
+    /// original) of a region: the level index + 1 of its `sRoads` road-slot building,
     /// 0 without one. INFERRED mapping of `sRoads1..3` onto `road_level_1..3`.
-    pub fn road_level(&self, region_key: &str) -> u8 {
+    pub fn road_level(&self, region_key: &str) -> u32 {
         let Some(r) = self.world.regions.values().find(|r| r.key == region_key) else { return 0 };
         let Some(b) = &r.road else { return 0 };
-        self.rules.buildings.get(&b.level_key).map_or(0, |b| (b.level + 1).clamp(0, 3) as u8)
+        self.rules.buildings.get(&b.level_key).map_or(0, |b| (b.level.saturating_add(1).max(0) as u32).min(self.rules.limits.max_road_level))
     }
 
     /// The character obstacles `faction` sees, leaving out `character` and its own force: the

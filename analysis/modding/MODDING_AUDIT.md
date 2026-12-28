@@ -174,7 +174,7 @@ setting); **ours** = our own shortcut (remove or raise; no 1:1 reason to keep it
 | `ntw_sim/src/battle/unit_scale.rs:36` `STEPS [0.25,0.5,0.75,1.0]`, `:50` `MAX = 1.0`; `ntw_script/src/ui/battle_setup.rs:183` `UNIT_SCALES` (second copy) | unit-size options; men never above the card | orig + duplicated rule | setting list with values > 1.0 allowed (the BACKLOG "unit-size options" item); one copy |
 | `ntw_sim/src/campaign/commands.rs:1626` `MAX_QUEUE = 10` | recruitment queue length (CONFIRMED `0x00B62040`) | orig | **done**: `GameLimits::max_recruitment_queue` |
 | `ntw_sim/src/campaign/characters.rs:94-96` `MAX_TRAITS = 6`, `MAX_ANCILLARIES = 3` | per character | orig, **already a tweak** (`max_traits`/`max_ancillaries`) | none |
-| `ntw_sim/src/campaign/commands.rs:673-678` `road_level` clamped to 0..=3 | 4 road levels (`road_level_0..3_action_point_cost`) | orig | levels from the road building chain; AP cost by `road_level_<n>` for any n |
+| `ntw_sim/src/campaign/commands.rs` `road_level` | 4 road levels (`road_level_0..3_action_point_cost`) | orig | **done**: `GameLimits::max_road_level` |
 | `ntw_sim/src/battle/morale.rs:133` `MAX_ACTIVE_EFFECTS = 43` | morale effect list (CONFIRMED exe check) | orig (engine detail, not content) | keep; becomes a `Vec` without the cap only if a mod adds morale effects |
 | `ntw_sim/src/battle/model.rs:87` `MELEE_MAX_LOCAL_PER_SIDE = 3` | soldiers per local melee encounter (APPROXIMATION) | ours | trace the exe rule (BATTLE_FIDELITY) |
 | `ntw_sim/src/campaign/family.rs:45` `child_ages: [i32; 4]`, `:98` 4 child slots | 4 children per family member (ESF layout) | orig | `Vec`; the save writer keeps the ESF slot count for the original's format |
@@ -259,6 +259,7 @@ and the UI script host (a required argument of `UiScriptHost::new`) carry that o
 | Custom battle funds | `0x0131A190` land {5000, 10000, 14000}, `0x0131A19C` sea {5000, 14000, 24000}, size clamped 0..2 (`0x004A2910`) | `GameLimits::custom_battle_funds` | `custom_battle_funds_land_<i>`, `custom_battle_funds_naval_<i>` |
 | Unit-size steps | `0x01392770` {0.25, 0.5, 0.75, 1.0}; clamp `[0.1, 1.0]` (`0x004A6540`) | `GameLimits::unit_scales`; clamp top = the largest step (≥ 1.0), so a step above 1.0 gives more men than the card | `unit_scale_<i>` |
 | Items per recruitment queue (region, land or naval; commander) | `0x00B62040` (full above 9), `0x00B1BBB0` | `GameLimits::max_recruitment_queue`; the panels' card lists are the original layout's and were not exercised past 10 (UI part) | `max_recruitment_queue` |
+| Road levels | `road_level_0..3_action_point_cost` | `GameLimits::max_road_level`; a level without its own cost takes the nearest lower one | `max_road_level` |
 | Reinforcements per army | arrival `0x00608200` stops at 20 per entry group (`+0xF0 < 0x14`) | `Battle::max_reinforcement_units` | `max_reinforcement_units` |
 | Men drawn per unit (ours) | — (the original draws every man) | `MAX_FIGURES` 240 removed: every man is drawn | — |
 
