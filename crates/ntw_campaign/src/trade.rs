@@ -598,6 +598,41 @@ pub fn attach_region_neighbours(m: &mut CampaignModel, map: &ntw_formats::campai
     m.world.region_neighbours = out;
 }
 
+/// The land masses of a map that has no land-mass data of its own (ours, for open-format maps): one
+/// per set of `regions` joined by a chain of `neighbours` (taken both ways), numbered in the order
+/// of each set's first region in `regions`. A neighbour not in `regions` is ignored.
+fn adjacency_land_masses(regions: &[RegionId], neighbours: &BTreeMap<RegionId, Vec<RegionId>>) -> BTreeMap<RegionId, Vec<u32>> {
+    let mut links: BTreeMap<RegionId, Vec<RegionId>> = regions.iter().map(|&r| (r, Vec::new())).collect();
+    for (&a, list) in neighbours {
+        for &b in list {
+            if links.contains_key(&a) && links.contains_key(&b) {
+                links.entry(a).or_default().push(b);
+                links.entry(b).or_default().push(a);
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    let mut mass = 0;
+    let mut stack = Vec::new();
+    for &seed in regions {
+        if out.contains_key(&seed) {
+            continue;
+        }
+        out.insert(seed, vec![mass]);
+        stack.push(seed);
+        while let Some(r) = stack.pop() {
+            for &n in &links[&r] {
+                out.entry(n).or_insert_with(|| {
+                    stack.push(n);
+                    vec![mass]
+                });
+            }
+        }
+        mass += 1;
+    }
+    out
+}
+
 /// Fills `World::region_land_masses`: each game region's CAI area's HLCIs (`AiArea::hlcis`) that pass
 /// `0x00C5C490`, i.e. have a piece whose area of the region's map region (`regions.esf` `areas[]`,
 /// the piece resolved by `0x00C47A00`) has flag #2 set (area byte +2, read by `0x00A49C30`).
@@ -610,9 +645,18 @@ pub fn attach_region_neighbours(m: &mut CampaignModel, map: &ntw_formats::campai
 /// gap, and a piece index past the map region's areas, is counted in one warning (the exe's
 /// resolve `0x00C47A00` stops at such an index and returns false; UNKNOWN what its caller then
 /// does, so leaving that piece out and reading the rest is PROVISIONAL).
+///
+/// An open-format map (`RegionMap::settlement_outlines` is `Some`) has no map areas to test: its land
+/// masses come from the regions' land neighbours instead ([`adjacency_land_masses`], so
+/// [`attach_region_neighbours`] runs first).
 pub fn attach_land_masses(m: &mut CampaignModel, map: &ntw_formats::campaign_map::RegionMap) {
     let w = &mut m.world;
     w.region_land_masses.clear();
+    if map.settlement_outlines.is_some() {
+        let ids: Vec<RegionId> = w.regions.values().map(|r| r.id).collect();
+        w.region_land_masses = adjacency_land_masses(&ids, &w.region_neighbours);
+        return;
+    }
     if w.ai_areas.iter().all(|a| a.hlcis.is_empty()) {
         if !w.ai_areas.is_empty() {
             log::warn!("map: none of the {} CAI areas has land-mass data (HLCIs); every region counts as lying on one land mass", w.ai_areas.len());
@@ -868,6 +912,27 @@ mod land_mass_tests {
 
     fn area(key: &str, hlcis: Vec<(u32, Vec<u32>)>) -> AiArea {
         AiArea { key: key.into(), links: Vec::new(), hlcis: hlcis.into_iter().map(|(index, pieces)| AiHlci { index, pieces }).collect() }
+    }
+
+    /// Two islands of a made-up open map are two land masses, a one-sided neighbour entry still
+    /// joins, and a neighbour that is no game region is ignored.
+    #[test]
+    fn an_open_map_takes_its_land_masses_from_the_neighbours() {
+        let id = RegionId;
+        let neighbours = [(id(1), vec![id(2)]), (id(3), vec![id(4), id(9)]), (id(4), vec![id(3)]), (id(5), vec![id(2)])].into();
+        let got = adjacency_land_masses(&[id(1), id(2), id(3), id(4), id(5)], &neighbours);
+        let want: BTreeMap<RegionId, Vec<u32>> = [(id(1), vec![0]), (id(2), vec![0]), (id(3), vec![1]), (id(4), vec![1]), (id(5), vec![0])].into();
+        assert_eq!(got, want);
+
+        // Through the attach: regions 1 and 2 touch, region 5000000 is the other island.
+        let mut m = crate::own_save::tests::made_up_model();
+        let mut regions = map(vec![("made_up_region_1", vec![false]), ("made_up_region_2", vec![false]), ("made_up_region_5000000", vec![false])]);
+        regions.regions[0].neighbours = vec![1];
+        regions.regions[1].neighbours = vec![0];
+        regions.settlement_outlines = Some(Vec::new());
+        attach_map(&mut m, &regions);
+        let want: BTreeMap<RegionId, Vec<u32>> = [(id(1), vec![0]), (id(2), vec![0]), (id(5_000_000), vec![1])].into();
+        assert_eq!(m.world.region_land_masses, want);
     }
 
     /// Every game region gets an entry once a CAI area carries HLCIs: an HLCI counts when one of its

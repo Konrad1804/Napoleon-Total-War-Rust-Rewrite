@@ -908,8 +908,9 @@ pub struct World {
     /// [`super::region_groups`]). Built when the map is attached, from the CAI areas and the map's
     /// `regions.esf` areas: every game region has an entry (an empty one lies on no land mass and
     /// joins no neighbour) whenever a CAI area carries HLCIs; empty when none does, and the groups
-    /// then take every region to share one. Static data, not hashed, and not saved: every load
-    /// attaches the map again.
+    /// then take every region to share one. On an open-format map they are instead the sets of regions
+    /// joined by [`World::region_neighbours`] (`ntw_campaign::trade::attach_land_masses`). Static data,
+    /// not hashed, and not saved: every load attaches the map again.
     #[cfg_attr(feature = "serde", serde(skip))]
     pub region_land_masses: BTreeMap<RegionId, Vec<u32>>,
     /// The campaign AI's map areas (`CAI_WORLD_REGIONS`, the AI world's list +0x130/+0x134, in its
