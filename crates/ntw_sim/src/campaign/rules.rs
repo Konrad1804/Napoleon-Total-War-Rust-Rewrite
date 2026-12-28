@@ -562,12 +562,16 @@ impl CampaignRules {
         self.variables.get(key).copied().unwrap_or(default)
     }
 
-    /// The action point cost per map unit at a road level 0..=3:
+    /// The action point cost per map unit at a road level (0..=`limits.max_road_level`):
     /// `road_level_<n>_action_point_cost` (CONFIRMED keys; values 0.67 / 0.6 / 0.5 / 0.4).
-    /// INFERRED meaning: the cost of moving one map unit along a road of that level.
-    pub fn road_cost(&self, level: u8) -> f32 {
-        let key = format!("road_level_{}_action_point_cost", level.min(3));
-        self.var(&key, OFF_ROAD_COST)
+    /// INFERRED meaning: the cost of moving one map unit along a road of that level. A level past
+    /// the original's 3 that the data gives no cost takes the nearest lower level's.
+    pub fn road_cost(&self, level: u32) -> f32 {
+        let cost = |n: u32| self.variables.get(&format!("road_level_{n}_action_point_cost")).copied();
+        let level = level.min(self.limits.max_road_level);
+        let top = crate::limits::ORIGINAL_MAX_ROAD_LEVEL;
+        let found = if level > top { (top..=level).rev().find_map(cost) } else { cost(level) };
+        found.unwrap_or(OFF_ROAD_COST)
     }
 
     /// A tax level's rate in percent (0 if the level is unknown).

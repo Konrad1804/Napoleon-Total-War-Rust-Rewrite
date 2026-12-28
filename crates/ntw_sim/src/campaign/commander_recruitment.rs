@@ -25,7 +25,7 @@
 use std::cell::OnceCell;
 use std::collections::HashMap;
 
-use super::commands::{ENTRY_QUEUE_FULL, MAX_QUEUE};
+use super::commands::ENTRY_QUEUE_FULL;
 use super::effects::Effects;
 use super::ids::{CharacterId, FactionId, RecruitmentItemId, RegionId};
 use super::polypath::{byte_cost, dir_index, Mover, PolyMap, PolyPath, View};
@@ -78,7 +78,8 @@ pub struct CommanderRecruitment {
     /// The options, in the panel's order.
     pub options: Vec<CommanderOption>,
     /// The items queued for him, in the order the panel lists them: the faction's regions in turn,
-    /// each queue in its own order (all of them; the panel shows the first [`MAX_QUEUE`]).
+    /// each queue in its own order (all of them; the panel shows the first
+    /// [`GameLimits::max_recruitment_queue`](crate::limits::GameLimits::max_recruitment_queue)).
     pub queue: Vec<(RegionId, RecruitmentItemId)>,
 }
 
@@ -215,8 +216,8 @@ impl CampaignModel {
             options.push(best);
             i = end;
         }
-        // Ten items queued for him: every option is refused as queue-full (`0x00B1BBB0`, more than 9).
-        if queue.len() >= MAX_QUEUE as usize {
+        // A full queue for him (the original's ten items: `0x00B1BBB0`, more than 9): every option is refused.
+        if queue.len() >= self.rules.limits.max_recruitment_queue as usize {
             for o in &mut options {
                 o.flags |= ENTRY_QUEUE_FULL;
             }
@@ -328,10 +329,11 @@ fn march_turns(cost: f32, unit: &UnitRules) -> f32 {
 
 /// `0x00B72FC0`: the turns until a unit queued now in `region`'s queue of its kind is trained: the
 /// wait for one of the queue's `capacity` training places ([`queue_wait`]) plus `units` #6; -1 when
-/// the queue trains nothing (`capacity` 0) or is full ([`MAX_QUEUE`] items).
+/// the queue trains nothing (`capacity` 0) or is full
+/// ([`GameLimits::max_recruitment_queue`](crate::limits::GameLimits::max_recruitment_queue) items).
 fn queue_training_turns(m: &CampaignModel, region: &Region, unit: &UnitRules, capacity: u32) -> i32 {
     let turns: Vec<u32> = region.recruitment_queue.iter().filter(|i| m.rules.is_naval_unit(&i.unit_key) == unit.is_naval).map(|i| i.turns_remaining).collect();
-    if capacity == 0 || turns.len() >= MAX_QUEUE as usize {
+    if capacity == 0 || turns.len() >= m.rules.limits.max_recruitment_queue as usize {
         return -1;
     }
     queue_wait(capacity, &turns) + unit.turns as i32

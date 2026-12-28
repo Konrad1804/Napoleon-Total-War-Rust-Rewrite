@@ -219,7 +219,7 @@ fn a_region_without_recruitment_points_still_queues() {
     m.turn.humans = vec![A];
     m.start_campaign();
     assert_eq!(m.world.regions[&RegionId(10)].recruitment_queue[0].turns_remaining, turns);
-    while m.world.regions[&RegionId(10)].recruitment_queue.len() < super::commands::MAX_QUEUE as usize {
+    while m.world.regions[&RegionId(10)].recruitment_queue.len() < crate::limits::ORIGINAL_MAX_RECRUITMENT_QUEUE as usize {
         m.apply(CampaignCommand::Recruit { region: RegionId(10), unit_key: "test_recruit".into(), target: None }).unwrap();
     }
     assert_eq!(
@@ -278,7 +278,7 @@ fn the_unit_cap_counts_the_factions_units_and_queued_items() {
     let flags = |m: &CampaignModel| m.recruitable_entry_flags(&m.world.regions[&RegionId(10)], &super::commands::RecruitableUnit { unit_key: "test_recruit".into(), flags: 0 }, &unit, 400, &m.unit_type_counts(A));
     assert_eq!(flags(&m), ENTRY_TOO_DEAR, "a cap of 0 is no cap");
     m.world.factions.get_mut(&A).unwrap().treasury = 1_000_000;
-    while m.world.regions[&RegionId(10)].recruitment_queue.len() < super::commands::MAX_QUEUE as usize {
+    while m.world.regions[&RegionId(10)].recruitment_queue.len() < crate::limits::ORIGINAL_MAX_RECRUITMENT_QUEUE as usize {
         m.apply(order()).unwrap();
     }
     assert_eq!(flags(&m), ENTRY_QUEUE_FULL);

@@ -438,3 +438,21 @@ fn naval_engagement_and_battle() {
     assert_eq!(resolve(&mut a2, &mut b2, &v, &mut CaRng::new(7)), o);
     assert_eq!(a2, a);
 }
+
+/// The road level stops at `max_road_level` (the original's 3); a mod's higher level costs its own
+/// `road_level_<n>_action_point_cost`, or the nearest lower one when the data gives none.
+#[test]
+fn a_mod_raises_the_road_levels() {
+    let mut m = test_model();
+    let mut rules = (*m.rules).clone();
+    rules.buildings.get_mut("test_building_level").unwrap().level = 4;
+    rules.variables.insert("road_level_4_action_point_cost".into(), 0.25);
+    let key = m.world.regions[&RegionId(10)].key.clone();
+    m.world.regions.get_mut(&RegionId(10)).unwrap().road = Some(BuildingRef { level_key: "test_building_level".into(), health: 100 });
+    m.rules = Arc::new(rules.clone());
+    assert_eq!((m.road_level(&key), m.rules.road_cost(m.road_level(&key))), (3, 0.5));
+    assert_eq!(m.rules.road_cost(9), 0.5);
+    rules.limits.max_road_level = 6;
+    m.rules = Arc::new(rules);
+    assert_eq!((m.road_level(&key), m.rules.road_cost(m.road_level(&key))), (5, 0.25));
+}

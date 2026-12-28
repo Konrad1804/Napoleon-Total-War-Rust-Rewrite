@@ -33,8 +33,8 @@ pub struct FamilyMember {
     pub male: bool,
     /// #2 bool (+0x1A): alive / present (spouse and children slots).
     pub exists: bool,
-    /// #3 u8 (+0x1B): number of children (0..=4).
-    pub children: u8,
+    /// #3 u8 (+0x1B): number of children (0..=`limits.max_children`, 4 in the original).
+    pub children: u32,
     /// #4 i32 (+0x58): 0..=2, drawn when a member is made and when a child turns 16 (meaning
     /// UNKNOWN).
     pub trait_4: i32,
@@ -45,6 +45,10 @@ pub struct FamilyMember {
     /// #7..#10 i32 (+0x1C..+0x28): the member's age when each child was born (not cleared when a
     /// slot is cleared, as in the saves).
     pub child_ages: [i32; 4],
+    /// The birth ages of the children past the fourth (a mod's `max_children`; the original's
+    /// record holds four).
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Vec::is_empty"))]
+    pub more_child_ages: Vec<i32>,
     /// #11 `PORTRAIT_DETAILS` (+0x30).
     pub portrait: Portrait,
     /// #12 utf16: religion key (+0x60, a record pointer at run time).
@@ -66,11 +70,30 @@ impl FamilyMember {
         self.names.iter().any(|n| !n.is_empty())
     }
 
+    /// The member's age at the birth of child `k` (0 when never set).
+    pub fn child_age(&self, k: usize) -> i32 {
+        let age = if k < 4 { self.child_ages.get(k) } else { self.more_child_ages.get(k - 4) };
+        age.copied().unwrap_or(0)
+    }
+
+    /// Sets [`Self::child_age`].
+    pub fn set_child_age(&mut self, k: usize, age: i32) {
+        if k < 4 {
+            self.child_ages[k] = age;
+        } else {
+            if self.more_child_ages.len() <= k - 4 {
+                self.more_child_ages.resize(k - 3, 0);
+            }
+            self.more_child_ages[k - 4] = age;
+        }
+    }
+
     /// Cleared as `0x008B6860` clears a slot: names, flags (male stays set), children, ages,
     /// owner, marriage and religion; regnal number 1; portrait empty with index -1. The children's
     /// birth ages stay.
     fn clear(&mut self) {
         let keep = self.child_ages;
+        let keep_more = std::mem::take(&mut self.more_child_ages);
         *self = FamilyMember {
             names: vec![String::new(), String::new()],
             male: true,
@@ -79,6 +102,7 @@ impl FamilyMember {
             ..Default::default()
         };
         self.child_ages = keep;
+        self.more_child_ages = keep_more;
     }
 }
 
@@ -93,6 +117,10 @@ pub struct Family {
     /// Family +0x544: daughters may inherit and new relatives may be women. Set to false by the
     /// loader (CONFIRMED); where it is set otherwise is UNKNOWN (PROVISIONAL: false).
     pub female_heirs: bool,
+    /// The children past the four child slots of `members` (a mod's `max_children`; empty in the
+    /// original, whose record has ten members). Reached through [`Family::child`].
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Vec::is_empty"))]
+    pub more_children: Vec<FamilyMember>,
 }
 
 impl Family {
@@ -101,8 +129,25 @@ impl Family {
         (0..4).find(|&k| self.members.get(FIRST_CHILD + k).is_some_and(|m| m.heir)).unwrap_or(4) as u8
     }
 
+    /// Child `k`: the four child slots of `members`, then [`Family::more_children`].
+    pub fn child(&self, k: usize) -> &FamilyMember {
+        if k < 4 { &self.members[FIRST_CHILD + k] } else { &self.more_children[k - 4] }
+    }
+
+    /// [`Family::child`], making the slot when it is past those there are.
+    fn child_mut(&mut self, k: usize) -> &mut FamilyMember {
+        if k < 4 {
+            return &mut self.members[FIRST_CHILD + k];
+        }
+        if self.more_children.len() <= k - 4 {
+            self.more_children.resize_with(k - 3, FamilyMember::default);
+        }
+        &mut self.more_children[k - 4]
+    }
+
+    /// The leader's children that have a slot.
     fn child_count(&self) -> usize {
-        usize::from(self.members[LEADER].children).min(4)
+        (self.members[LEADER].children as usize).min(4 + self.more_children.len())
     }
 
     /// A PLACEHOLDER name for a new member: the original draws one (`0x008AA5E0`: the faction's
@@ -127,10 +172,7 @@ impl Family {
     /// allocator has none (`0x009CB440` then changes nothing). The draws are on the deck's own LCG,
     /// never the campaign RNG.
     fn resolve_portrait(&mut self, slot: usize, portraits: Option<&mut CulturePortraits>) {
-        if let Some(set) = portraits {
-            let m = &mut self.members[slot];
-            set.resolve_family_portrait(&mut m.portrait, m.age, m.male);
-        }
+        resolve_member_portrait(&mut self.members[slot], portraits);
     }
 
     /// A new adult member (`0x008B8860`): the slot is cleared (portrait number -1), then present,
@@ -155,11 +197,11 @@ impl Family {
     /// A newborn (`0x008B8C80`): cleared, present, owned by `owner`, a boy when a 0..=100 draw is
     /// above 50, a name (PLACEHOLDER), age 0. No portrait yet (number -1): each caller resolves it
     /// once the child's age is set (the yearly pass at 0, the succession at his real age).
-    fn birth(&mut self, rng: &mut CaRng, slot: usize, owner: u32) {
+    fn birth(&mut self, rng: &mut CaRng, child: usize, owner: u32) {
         let religion = self.members[LEADER].religion.clone();
         let male = rng.percent_0_100() > 50;
         let names = self.placeholder_names(male);
-        let m = &mut self.members[slot];
+        let m = self.child_mut(child);
         m.clear();
         m.exists = true;
         m.owner = owner;
@@ -169,28 +211,35 @@ impl Family {
     }
 }
 
+/// [`CulturePortraits::resolve_family_portrait`] on member `m`, when his culture has a set.
+fn resolve_member_portrait(m: &mut FamilyMember, portraits: Option<&mut CulturePortraits>) {
+    if let Some(set) = portraits {
+        set.resolve_family_portrait(&mut m.portrait, m.age, m.male);
+    }
+}
+
 /// The chance of a child this year (`0x008B3AD0`): (135 − 3 × age) as a 16-bit value, divided by
 /// the children so far + 1. Past 45 the 16-bit value wraps round to a large number, so older
-/// members have a child every year until they have four (as the relatives in the saves do:
+/// members have a child every year until they have the most (four; as the relatives in the saves do:
 /// children at 46, 47, 48, 49).
 fn fertility(m: &FamilyMember) -> u32 {
-    u32::from((m.age.wrapping_mul(-3).wrapping_add(135)) as u16) / (u32::from(m.children) + 1)
+    u32::from((m.age.wrapping_mul(-3).wrapping_add(135)) as u16) / m.children.saturating_add(1)
 }
 
 /// A child's or relative's year (`0x008B45E0`): unmarried, he marries when 25 + a 0..=10 draw is
-/// below his age (then #14 = the owner, #15 empty); married with fewer than four children, a
+/// below his age (then #14 = the owner, #15 empty); married with fewer than `max_children` (4), a
 /// 0..=100 draw below [`fertility`] adds a child, remembering his age at the birth.
-fn member_year(rng: &mut CaRng, m: &mut FamilyMember) {
+fn member_year(rng: &mut CaRng, m: &mut FamilyMember, max_children: u32) {
     if m.married_to == 0 {
         let u = rng.int_range(0, 10);
         if u + 25 < m.age {
             m.married_to = m.owner;
             m.spouse_names = vec![String::new(), String::new()];
         }
-    } else if m.children < 4 {
+    } else if m.children < max_children {
         let r = rng.percent_0_100();
         if r < fertility(m) {
-            m.child_ages[usize::from(m.children)] = m.age;
+            m.set_child_age(m.children as usize, m.age);
             m.children += 1;
         }
     }
@@ -214,16 +263,17 @@ fn member_year(rng: &mut CaRng, m: &mut FamilyMember) {
 pub fn family_year(model: &mut CampaignModel, faction: FactionId, hazards: &[f32; 101]) {
     let gov = model.world.factions.get(&faction).map(|f| f.government);
     let owner = faction.raw() as u32;
+    let max_children = model.rules.limits.max_children;
     let Some((fam, mut portraits, rng)) = model.family_parts(faction) else { return };
     if fam.members.len() < 10 {
         return;
     }
     fam.members[LEADER].age += 1;
     for k in 0..fam.child_count() {
-        let c = &mut fam.members[FIRST_CHILD + k];
+        let c = fam.child_mut(k);
         if c.exists {
             c.age += 1;
-            member_year(rng, c);
+            member_year(rng, c, max_children);
             if c.age == 16 {
                 c.trait_4 = rng.uniform_below(3) as i32;
             }
@@ -244,12 +294,12 @@ pub fn family_year(model: &mut CampaignModel, faction: FactionId, hazards: &[f32
     } else {
         fam.members[SPOUSE].age += 1;
         let n = fam.members[LEADER].children;
-        if n < 4 {
+        if n < max_children {
             let fert = fertility(&fam.members[LEADER]);
             if rng.percent_0_100() < fert {
-                fam.birth(rng, FIRST_CHILD + usize::from(n), owner);
+                fam.birth(rng, n as usize, owner);
                 fam.members[LEADER].children += 1;
-                fam.resolve_portrait(FIRST_CHILD + usize::from(n), portraits.as_deref_mut());
+                resolve_member_portrait(fam.child_mut(n as usize), portraits.as_deref_mut());
                 fam.members[SPOUSE].children = fam.members[SPOUSE].children.saturating_add(1);
             }
         }
@@ -258,16 +308,16 @@ pub fn family_year(model: &mut CampaignModel, faction: FactionId, hazards: &[f32
         let r = &mut fam.members[FIRST_RELATIVE + j];
         if r.named() {
             r.age += 1;
-            member_year(rng, r);
+            member_year(rng, r, max_children);
         }
     }
     if fam.members[SPOUSE].exists && super::characters::dies_this_year(rng, hazards, fam.members[SPOUSE].age) {
         fam.members[SPOUSE].exists = false;
     }
     for k in 0..fam.child_count() {
-        let c = &fam.members[FIRST_CHILD + k];
+        let c = fam.child(k);
         if c.exists && super::characters::dies_this_year(rng, hazards, c.age) {
-            fam.members[FIRST_CHILD + k].exists = false;
+            fam.child_mut(k).exists = false;
         }
     }
     let mut j = 0;
@@ -289,7 +339,7 @@ pub fn family_year(model: &mut CampaignModel, faction: FactionId, hazards: &[f32
     }
     let republic = !matches!(gov, Some(GovernmentType::AbsoluteMonarchy | GovernmentType::ConstitutionalMonarchy));
     if republic && super::characters::dies_this_year(rng, hazards, fam.members[LEADER].age) {
-        succession(fam, rng, portraits, owner);
+        succession(fam, rng, portraits, owner, max_children);
     }
 }
 
@@ -331,19 +381,19 @@ pub fn regnal_numeral(n: i32) -> String {
 ///
 /// Returns whether the heir came from outside the children (the original then may name another
 /// faction as a claimant: UNKNOWN effect, not modelled).
-pub fn succession(fam: &mut Family, rng: &mut CaRng, mut portraits: Option<&mut CulturePortraits>, owner: u32) -> bool {
+pub fn succession(fam: &mut Family, rng: &mut CaRng, mut portraits: Option<&mut CulturePortraits>, owner: u32, max_children: u32) -> bool {
     let n = fam.child_count();
     let mut pick = None;
     for i in 0..n {
-        let c = &fam.members[FIRST_CHILD + i];
+        let c = fam.child(i);
         if c.heir {
-            pick = if !c.male && !fam.female_heirs { (0..n).find(|&j| fam.members[FIRST_CHILD + j].male) } else { Some(i) };
+            pick = if !c.male && !fam.female_heirs { (0..n).find(|&j| fam.child(j).male) } else { Some(i) };
             break;
         }
     }
     let outside = pick.is_none();
     match pick {
-        Some(k) => fam.members[LEADER] = fam.members[FIRST_CHILD + k].clone(),
+        Some(k) => fam.members[LEADER] = fam.child(k).clone(),
         None => {
             if !fam.members[FIRST_RELATIVE].named() {
                 new_relative(fam, rng, portraits.as_deref_mut(), FIRST_RELATIVE, owner);
@@ -373,14 +423,17 @@ pub fn succession(fam: &mut Family, rng: &mut CaRng, mut portraits: Option<&mut 
         fam.new_member(rng, portraits.as_deref_mut(), SPOUSE, leader.married_to, male, age, keep);
         fam.members[SPOUSE].children = leader.children;
     }
-    let count = usize::from(leader.children).min(4);
-    for k in 0..4 {
+    // The ruler's children; a ruler who has more than the limit now keeps those born to him.
+    let count = leader.children.min(max_children.max(4)) as usize;
+    fam.more_children.truncate(count.saturating_sub(4));
+    for k in 0..count.max(4) {
         if k < count {
-            fam.birth(rng, FIRST_CHILD + k, owner);
-            fam.members[FIRST_CHILD + k].age = leader.age - leader.child_ages[k];
-            fam.resolve_portrait(FIRST_CHILD + k, portraits.as_deref_mut());
+            fam.birth(rng, k, owner);
+            let c = fam.child_mut(k);
+            c.age = leader.age - leader.child_age(k);
+            resolve_member_portrait(c, portraits.as_deref_mut());
         } else {
-            fam.members[FIRST_CHILD + k].clear();
+            fam.child_mut(k).clear();
         }
     }
     fam.members[FIRST_CHILD].heir = true;
@@ -429,6 +482,7 @@ impl CampaignModel {
             return;
         }
         let (post_id, leader_post) = (p.id, p.key == "faction_leader");
+        let max_children = self.rules.limits.max_children;
         let monarchy = matches!(gov, GovernmentType::AbsoluteMonarchy | GovernmentType::ConstitutionalMonarchy);
         let year = self.calendar.date.year as i32;
         let mut names = (String::new(), String::new());
@@ -436,7 +490,7 @@ impl CampaignModel {
         let mut monarch_portrait = None;
         let age = if leader_post && monarchy && details.family.as_ref().is_some_and(|f| f.members.len() == 10) {
             let (fam, portraits, rng) = self.family_parts(faction).expect("checked");
-            succession(fam, rng, portraits, faction.raw() as u32);
+            succession(fam, rng, portraits, faction.raw() as u32, max_children);
             let l = &fam.members[LEADER];
             monarch_portrait = Some(l.portrait.clone());
             names.0 = l.names.first().cloned().unwrap_or_default();
@@ -630,7 +684,7 @@ mod tests {
     }
 
     fn family() -> Family {
-        let mut f = Family { members: Vec::new(), ordinals: vec![("Karl".into(), 2)], female_heirs: false };
+        let mut f = Family { members: Vec::new(), ordinals: vec![("Karl".into(), 2)], female_heirs: false, more_children: Vec::new() };
         for _ in 0..10 {
             let mut m = FamilyMember::default();
             m.clear();
@@ -671,7 +725,7 @@ mod tests {
     fn a_daughter_heir_hands_on_to_the_first_son() {
         let mut f = family();
         let mut rng = CaRng::new(5);
-        assert!(!succession(&mut f, &mut rng, None, 7));
+        assert!(!succession(&mut f, &mut rng, None, 7, 4));
         let l = &f.members[LEADER];
         assert_eq!((l.names[0].as_str(), l.age), ("Karl", 28));
         // Karl again: the third of the name.
@@ -682,7 +736,7 @@ mod tests {
         // Daughters may inherit: Maria.
         let mut f = family();
         f.female_heirs = true;
-        succession(&mut f, &mut rng, None, 7);
+        succession(&mut f, &mut rng, None, 7, 4);
         assert_eq!(f.members[LEADER].names[0], "Maria");
     }
 
@@ -691,7 +745,7 @@ mod tests {
         let mut f = family();
         f.members[FIRST_CHILD].heir = false;
         let mut rng = CaRng::new(5);
-        assert!(succession(&mut f, &mut rng, None, 7));
+        assert!(succession(&mut f, &mut rng, None, 7, 4));
         assert_eq!(f.members[LEADER].names[0], "Otto");
         // Hans moves up, the last slot is empty; Otto is a new name in the ordinal list.
         assert_eq!(f.members[FIRST_RELATIVE].names[0], "Hans");
@@ -702,7 +756,7 @@ mod tests {
         f.members[FIRST_CHILD].heir = false;
         f.members[FIRST_RELATIVE].clear();
         f.members[FIRST_RELATIVE + 1].clear();
-        succession(&mut f, &mut rng, None, 7);
+        succession(&mut f, &mut rng, None, 7, 4);
         let l = &f.members[LEADER];
         assert!(l.named() && l.male && (16..=50).contains(&l.age));
     }
@@ -716,7 +770,7 @@ mod tests {
         otto.children = 2;
         otto.child_ages = [25, 30, 0, 0];
         let mut rng = CaRng::new(9);
-        succession(&mut f, &mut rng, None, 7);
+        succession(&mut f, &mut rng, None, 7, 4);
         let s = &f.members[SPOUSE];
         assert!(s.exists && !s.male && (36..=40).contains(&s.age) && s.children == 2);
         assert_eq!((f.members[FIRST_CHILD].age, f.members[FIRST_CHILD + 1].age), (15, 10));
@@ -728,7 +782,7 @@ mod tests {
         let mut rng = CaRng::new(3);
         let mut m = member("Otto", true, 40);
         for _ in 0..20 {
-            member_year(&mut rng, &mut m);
+            member_year(&mut rng, &mut m, 4);
             m.age += 1;
         }
         assert_eq!(m.married_to, 7);
@@ -800,8 +854,8 @@ mod tests {
         let mut set = royal_set();
         let (mut with, mut without) = (f.clone(), f);
         let (mut rng_a, mut rng_b) = (CaRng::new(9), CaRng::new(9));
-        succession(&mut with, &mut rng_a, Some(&mut set), 7);
-        succession(&mut without, &mut rng_b, None, 7);
+        succession(&mut with, &mut rng_a, Some(&mut set), 7, 4);
+        succession(&mut without, &mut rng_b, None, 7, 4);
         assert_eq!(rng_a, rng_b, "no campaign-RNG draw");
         assert_eq!(index_and_card(&with.members[SPOUSE].portrait), (3, "ui/portraits/european/Cards/queen/young/003.tga".to_string()));
         // Children aged 15 and 10: each from his sex's young deck, in slot order.
@@ -919,5 +973,41 @@ mod tests {
         assert_eq!(m.world.character_details[&id].portrait, held);
         let after = m.world.portraits[0].categories[0].decks.iter().map(|d| d.cursor).sum::<u32>();
         assert_eq!(after, before + 1, "the monarch drew from the minister deck too");
+    }
+
+    /// A mod's `max_children` of 6: births go past the four slots, the children inherit and die as the
+    /// others, and a successor keeps all of his.
+    #[test]
+    fn a_mod_raises_the_children_limit() {
+        let mut m = royal_model();
+        std::sync::Arc::make_mut(&mut m.rules).limits.max_children = 6;
+        let fam = m.world.faction_details.get_mut(&FactionId(7)).unwrap().family.as_mut().unwrap();
+        // Past 45 the fertility wraps round: a child every year until the limit.
+        fam.members[LEADER].age = 50;
+        fam.members[LEADER].children = 0;
+        fam.members[LEADER].married_to = 7;
+        fam.members[SPOUSE] = member("Louise", false, 28);
+        for _ in 0..40 {
+            family_year(&mut m, FactionId(7), &[0.0; 101]);
+        }
+        let fam = m.world.faction_details.get_mut(&FactionId(7)).unwrap().family.as_mut().unwrap();
+        assert_eq!((fam.members[LEADER].children, fam.more_children.len(), fam.members.len()), (6, 2, 10));
+        assert!((0..6).all(|k| fam.child(k).exists));
+        // A successor with six children has all six made anew; one with none clears the extra slots.
+        let mut heir = fam.clone();
+        heir.members[FIRST_CHILD].heir = false;
+        let relative = &mut heir.members[FIRST_RELATIVE];
+        relative.children = 6;
+        for k in 0..6 {
+            relative.set_child_age(k, 20 + k as i32);
+        }
+        relative.age = 60;
+        let mut rng = CaRng::new(4);
+        succession(&mut heir, &mut rng, None, 7, 6);
+        assert_eq!((heir.child(5).exists, heir.child(5).age), (true, 35));
+        fam.members[FIRST_CHILD].heir = false;
+        fam.members[FIRST_RELATIVE].children = 0;
+        succession(fam, &mut rng, None, 7, 6);
+        assert!(fam.more_children.is_empty());
     }
 }
