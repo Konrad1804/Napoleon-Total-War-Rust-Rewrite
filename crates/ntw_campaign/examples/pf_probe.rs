@@ -6,6 +6,9 @@ use std::collections::BTreeMap;
 use ntw_formats::campaign_map::RegionMap;
 use ntw_formats::campaign_pathfinding::PathfindingFile;
 
+/// The 8 header bytes of a pathfinding cell, by position.
+const HEADER_BYTES: [usize; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let dir = std::path::PathBuf::from(&args[0]);
@@ -120,7 +123,7 @@ fn main() {
             // Is byte p == 255 exactly when the neighbour in direction d is off-map? (8-neighbourhood,
             // row-major from the south-west: SW S SE W E NW N NE)
             let dirs: [(i64, i64); 8] = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)];
-            for p in 0..8 {
+            for p in HEADER_BYTES {
                 let mut line = format!("byte {p} 255<->neighbour off-map:");
                 for (dc, dr) in dirs {
                     let (mut same, mut n) = (0usize, 0usize);
@@ -182,7 +185,7 @@ fn main() {
                     }
                 }
                 let pts = [(0.0, 0.0), (0.5, 0.0), (1.0, 0.0), (0.0, 0.5), (0.5, 0.5), (1.0, 0.5), (0.0, 1.0), (0.5, 1.0), (1.0, 1.0)];
-                for p in 0..8 {
+                for p in HEADER_BYTES {
                     let mut line = format!("byte {p} corr:");
                     for (fx, fz) in pts {
                         let (mut sx, mut sy, mut sxx, mut syy, mut sxy, mut n) = (0f64, 0f64, 0f64, 0f64, 0f64, 0f64);
