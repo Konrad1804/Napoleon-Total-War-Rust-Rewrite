@@ -59,7 +59,7 @@ pub fn run(lib: SoldierLibrary, units: Vec<String>, screenshot_dir: Option<PathB
         _ => Gait::Stand,
     };
     App::new()
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
+        .add_plugins(DefaultPlugins.set(crate::diagnostics::log_plugin()).set(WindowPlugin {
             primary_window: Some(Window {
                 title: "NapoleonRust unit viewer".into(),
                 resolution: (1280, 720).into(),

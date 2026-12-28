@@ -88,7 +88,7 @@ This plays the intro movies and opens the main menu. Add `--release` for full sp
 
 ### Command-line options
 
-These are for testing and jump past the menus. Pass them after `--`:
+Most are for testing and jump past the menus. Pass them after `--`:
 
 ```bash
 cargo run -p napoleon -- --campaign eur_napoleon --campaign-faction france
@@ -104,6 +104,9 @@ cargo run -p napoleon -- --campaign eur_napoleon --campaign-faction france
 | `--view-model <key>` | Opens the 3D model viewer for a model or unit. |
 | `--no-intro` | Skips the intro movies. |
 | `--screenshot <file.png>` | Saves a screenshot and exits, for automated checks. |
+| `--reset-settings` | Resets NapoleonRust's own settings to the defaults (the old file is kept as a backup), then starts. The original game's settings are not touched. |
+
+Each run writes a log to `logs` in NapoleonRust's user folder (`%APPDATA%\NapoleonRust`; on Linux `~/.local/share/NapoleonRust`), and the last 5 are kept. After a crash, a report is written to `crashes` there; it is never sent anywhere.
 
 ### Running the tests
 

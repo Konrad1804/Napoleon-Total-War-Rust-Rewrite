@@ -58,7 +58,7 @@ pub fn start_from_args(args: &[String]) -> Option<CampaignStart> {
                 let files = ntw_formats::pack::GameFiles { vfs: &vfs };
                 ntw_campaign::source::original_campaigns(&files).iter().for_each(|n| println!("{n}"));
             }
-            Err(e) => eprintln!("cannot open the install: {e}"),
+            Err(e) => crate::diagnostics::console(&format!("cannot open the install: {e}")),
         }
         std::process::exit(0);
     }

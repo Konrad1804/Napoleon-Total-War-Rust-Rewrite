@@ -77,8 +77,8 @@ pub fn run(args: ViewerArgs) {
     let source = match ModelSource::open(&data_dir) {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("Model viewer needs the original game: {e}");
-            eprintln!("Set {} to your install folder if it is not the default Steam one.", config::INSTALL_DIR_ENV);
+            crate::diagnostics::console(&format!("Model viewer needs the original game: {e}"));
+            crate::diagnostics::console(&format!("Set {} to your install folder if it is not the default Steam one.", config::INSTALL_DIR_ENV));
             return;
         }
     };
@@ -102,25 +102,25 @@ pub fn run(args: ViewerArgs) {
                 return;
             }
             Ok(_) => {}
-            Err(e) => eprintln!("Soldier data unavailable: {e}"),
+            Err(e) => crate::diagnostics::console(&format!("Soldier data unavailable: {e}")),
         }
     }
     let mut models = Vec::new();
     for q in &queries {
         match source.find_model(q) {
             Some(p) => models.push(p),
-            None => eprintln!("No .rigid_model matches {q:?} (try --list-models {q})"),
+            None => crate::diagnostics::console(&format!("No .rigid_model matches {q:?} (try --list-models {q})")),
         }
     }
     if models.is_empty() {
-        eprintln!("Nothing to show. Example: --view-model american_church");
+        crate::diagnostics::console("Nothing to show. Example: --view-model american_church");
         return;
     }
     if let Some(dir) = &screenshot_dir {
         let _ = std::fs::create_dir_all(dir);
     }
     App::new()
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
+        .add_plugins(DefaultPlugins.set(crate::diagnostics::log_plugin()).set(WindowPlugin {
             primary_window: Some(Window {
                 title: "NapoleonRust model viewer".into(),
                 resolution: (1280, 720).into(),
