@@ -43,9 +43,9 @@ pub const ENTRY_UNREACHABLE: u32 = 0x100;
 pub struct CommanderOption {
     /// The unit (`units` key).
     pub unit_key: String,
-    /// The region whose queue trains it (entry[7]): the card's `manager`, the queue the item goes into.
+    /// The region whose queue trains it (entry\[7\]): the card's `manager`, the queue the item goes into.
     pub region: RegionId,
-    /// What the item costs (entry[0], [`super::economy::recruitment_cost`] in that region).
+    /// What the item costs (entry\[0\], [`super::economy::recruitment_cost`] in that region).
     pub cost: i32,
     /// Why the unit cannot be recruited ([`super::commands::ENTRY_QUEUE_FULL`] and the other entry flags,
     /// plus [`ENTRY_UNREACHABLE`]); 0 = recruitable.
@@ -53,7 +53,7 @@ pub struct CommanderOption {
     /// Turns until the unit is trained in that queue (`0x00B61D80`: the wait for a free training place
     /// plus `units` #6), -1 when the queue trains nothing (no recruitment points) or is full.
     pub training_turns: i32,
-    /// Turns the unit then marches to the commander (entry[3]: the path cost / `units` #9); 0 for a
+    /// Turns the unit then marches to the commander (entry\[3\]: the path cost / `units` #9); 0 for a
     /// flagged unit, whose path is never measured.
     pub travel_turns: f32,
 }
@@ -93,9 +93,9 @@ struct Source<'a> {
     cost: i32,
     flags: u32,
     training: i32,
-    /// entry[2]: the path cost from the source to the commander, -1 = none (or not measured).
+    /// entry\[2\]: the path cost from the source to the commander, -1 = none (or not measured).
     travel: f32,
-    /// entry[3]: `travel` / `units` #9.
+    /// entry\[3\]: `travel` / `units` #9.
     travel_turns: f32,
 }
 
@@ -115,7 +115,7 @@ impl Source<'_> {
 }
 
 /// The queue a source's item goes into: the region's land queue, or its port queue for a ship (the
-/// entry's queue, entry[7], is chosen by the unit's kind: `0x00B43CA0`). The key of the path cache.
+/// entry's queue, entry\[7\], is chosen by the unit's kind: `0x00B43CA0`). The key of the path cache.
 type QueueKey = (RegionId, bool);
 
 impl CampaignModel {
@@ -321,7 +321,7 @@ struct RecruitRoads {
     by_id: Vec<f32>,
 }
 
-/// entry[3]: the march in turns, the path cost over `units` #9 (`0x00B41F60`). The exe divides by #9
+/// entry\[3\]: the march in turns, the path cost over `units` #9 (`0x00B41F60`). The exe divides by #9
 /// unguarded; a mod's #9 below 1 is read as 1 here (the data loader reports it once per load).
 fn march_turns(cost: f32, unit: &UnitRules) -> f32 {
     cost / unit.travel_speed.max(1) as f32

@@ -272,7 +272,7 @@ pub struct Negotiation {
     /// The 14 action records' flags (the vector at `+0x2A4`), computed once by the constructor
     /// ([`CampaignModel::negotiation_actions`], `0x00BF5A60` and its forbidden loop) and changed only
     /// by the peace record's take and clear (`CampaignModel::propose_peace`, `0x00C4ADE0` /
-    /// `0x00C5CC40`), the join-war record's clear ([`Negotiation::clear_join_war`], `0x00C5CA30`) and
+    /// `0x00C5CC40`), the join-war record's clear (`Negotiation::clear_join_war`, `0x00C5CA30`) and
     /// the accept (`0x00C43520`); the panel reads them ([`CampaignModel::possible_actions`]). Of the
     /// records the model holds, the regions, technology and payment records' take and clear write no
     /// flag (CONFIRMED: none of them calls the flag setter `0x005F5A30`).
@@ -301,7 +301,7 @@ pub struct Negotiation {
     /// The deal was proposed as a threat (+0x2B8, stored by each `CCQ_DIPLOMACY_PROPOSE_DEAL`,
     /// `0x00C49BE0`; the panel's `ThreatOfForce` calls `ProposeDeal(true)`, `SendOffer`
     /// `ProposeDeal(false)`, diplomacy_panel.lua:1566 / :635): accepting or declining the deal then
-    /// gives the recipient the `threatened` factor towards the proposer ([`CampaignModel::apply_threatened`]).
+    /// gives the recipient the `threatened` factor towards the proposer (`CampaignModel::apply_threatened`).
     pub threat: bool,
 }
 
@@ -517,7 +517,7 @@ impl CampaignModel {
     }
 
     /// `a`'s stance towards `b` is allied, patron or protectorate (`0x00B0CDF0` on `a`'s record of `b`; no
-    /// rebel or same-faction test, unlike [`Self::allied_with`]): the `ally_attacked` message's
+    /// rebel or same-faction test, unlike `Self::allied_with`): the `ally_attacked` message's
     /// `AlliedWithAggressor` / `AlliedWithDefender` (`0x00A08B90`, CONFIRMED by disassembly).
     pub fn allied_like_with(&self, a: FactionId, b: FactionId) -> bool {
         allied_like(self.world.stance(a, b))
@@ -686,7 +686,7 @@ impl CampaignModel {
     /// The explanation the diplomacy screen appends to the `TradingTooltip` of a faction it shows
     /// ([`Self::diplomacy_trade_status`]) after the `trade_status_tooltip_can` / `_cannot` text
     /// (`0x004F1200` at `0x009F362A`), CONFIRMED (disassembly `0x009F35CC`..`0x009F361F`): with no
-    /// agreement held and the scripts allowing one ([`Self::diplomacy_trade_allowed`]),
+    /// agreement held and the scripts allowing one (`Self::diplomacy_trade_allowed`),
     /// [`Self::trade_agreement_tooltip`] (`0x00BC7910(player, other, 0)`, no counts); else nothing
     /// (the empty string `0x0131005F`). `None` also at war (no trade entries) or while held.
     pub fn diplomacy_trade_tooltip(&self, player: FactionId, other: FactionId) -> Option<TradeAgreementTooltip> {

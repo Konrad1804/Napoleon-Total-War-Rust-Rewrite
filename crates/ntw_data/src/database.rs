@@ -304,7 +304,7 @@ fn load_optional<T: DbRecord>(vfs: &Loader) -> Result<Table<T>, DataError> {
 ///
 /// INFERRED: the later rows are still built. The exe's row loop `0x00E9B700` reports a refused row
 /// (with the pack it came from) and goes on with the next, except at `0x00E9BD95`: when a name the
-/// failed dependency table lists (its +0x38 list, read through its vtable[0] `0x00542E90`) is already
+/// failed dependency table lists (its +0x38 list, read through its vtable\[0\] `0x00542E90`) is already
 /// in the database manager's bad-pack list (+0x6FC), it stops there and builds no later row. Both
 /// table constructors traced (`0x00E6DF60`, `0x00F24BB0`) leave that list empty and no writer of it
 /// is known, which would make the stop unreachable. Left to trace: a writer of a table's +0x38 list.

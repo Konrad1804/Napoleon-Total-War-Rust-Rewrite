@@ -1,5 +1,5 @@
 //! The men's action slot: the one rule that ends every living man's action
-//! ([`LandUnit::end_men_actions`]) and the exe's places that run it (BACKLOG §0 "Soldier action
+//! (`LandUnit::end_men_actions`) and the exe's places that run it (BACKLOG §0 "Soldier action
 //! states left"). The clear and the places it runs: CONFIRMED static except where marked. The
 //! full trace of each place is in `analysis/fidelity/UNITS_TERRAIN_FIDELITY.md`, "The soldier
 //! action flags" and its list of unit-level clears (actionclears); this note keeps one entry per

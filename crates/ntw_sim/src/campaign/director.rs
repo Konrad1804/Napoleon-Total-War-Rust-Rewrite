@@ -10,7 +10,7 @@
 //! ([`super::TurnStep::Handover`]):
 //! 1. the queued transfers whose receiver is the starting faction are carried out (`0x00BA90E0` →
 //!    `0x00BCA430` → `0x00B58A30`): the region changes hands when its owner is still the one it had
-//!    when the transfer was queued and it is still [transferable](transferable); every such entry
+//!    when the transfer was queued and it is still [transferable]; every such entry
 //!    leaves the queue either way. An entry whose receiver is out of the game stays queued (and saved):
 //!    the turn passes over that faction (`0x00948CF0`, [`CampaignModel::takes_turns`]), so it starts no
 //!    turn until it re-emerges, and nothing else purges the queue (CONFIRMED: its only other users are
@@ -43,14 +43,14 @@
 //! the desires whose gathers are not traced ([`director_desires`]), so the RNG's sequence matches
 //! the original's only until one of those draws. PROVISIONAL: of the exe's many readers of the
 //! relation belief (`GetCaiRelationBelief` `0x00A74A20`, 185 callers) the model has only the
-//! AI's evaluation of a proposed deal ([`CampaignModel::refresh_relation_belief`]), so a belief
+//! AI's evaluation of a proposed deal (`CampaignModel::refresh_relation_belief`), so a belief
 //! another reader would have stored during a human's turn is rebuilt later in ours, possibly from
 //! newer stances ([`DirectorState::beliefs`]). The transfer expels the other factions' armies and
 //! docked navies from the region as every owner change does (`0x00A64AC0` → `0x008D9DC0`,
 //! [`super::expulsion`]; `director_transfer`). INFERRED: the turn change's mark
 //! of every belief ([`CampaignModel::director_handover`]). INFERRED: the transfer's garrison reads
 //! the region recruitment beliefs from the current state where the original reads its cache
-//! ([`land_recruitment_belief`]).
+//! (`land_recruitment_belief`).
 
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -337,9 +337,9 @@ pub struct DirectorState {
     pub xp_counters: BTreeMap<FactionId, u32>,
     /// The clean CAI relation beliefs ([`RelationBelief`]; the exe keeps them in the CAI, not in
     /// `CDIR_INTERFACE`, and the director reads them): a faction listed has a clean belief, stored
-    /// by a read ([`CampaignModel::refresh_relation_belief`]); a faction not listed has a dirty one,
+    /// by a read (`CampaignModel::refresh_relation_belief`); a faction not listed has a dirty one,
     /// which the next read rebuilds ([`relation_belief_value`], [`believes_at_war`]). Every
-    /// diplomacy change empties it ([`CampaignModel::diplomacy_changed`]), and so does each turn
+    /// diplomacy change empties it (`CampaignModel::diplomacy_changed`), and so does each turn
     /// change ([`CampaignModel::director_handover`]). An original save's beliefs are not read: all
     /// start dirty (INFERRED: the CAI file's belief records are not imported).
     #[cfg_attr(feature = "serde", serde(default))]
@@ -582,20 +582,20 @@ pub(crate) fn believed_protectorates(model: &CampaignModel, f: FactionId) -> Vec
 /// stored copy that `0x00ABAFB0` rebuilds only when it is read while dirty (`0x00CCCF70`;
 /// CONFIRMED). The model's diplomacy-changed event (`+0x3A8`, `0x008DBAC0`) marks every belief
 /// dirty through its CAI listener (`0x00A8F320` → `0x00A88CE0`); the model fires it at each
-/// broadcaster of the exe it models ([`CampaignModel::diplomacy_changed`] lists them: war, peace,
+/// broadcaster of the exe it models (`CampaignModel::diplomacy_changed` lists them: war, peace,
 /// the treaties, gifts and payments, a government change, a capture, an agent's detected or blamed
 /// misdeed, each faction's round-end drift `0x00B29100`), so a war the human declares mid-turn is
 /// seen (test `a_war_declared_mid_turn_counts_for_the_rival_score`). A change
 /// without the broadcast leaves a clean belief stale: an embargo without a trade agreement
-/// (`0x00B28DB0`) after a deal proposal stored the belief ([`CampaignModel::propose_deal`]) is not
+/// (`0x00B28DB0`) after a deal proposal stored the belief (`CampaignModel::propose_deal`) is not
 /// seen (test `an_embargo_after_a_proposal_is_not_seen_by_the_rival_score`). The round start's
 /// computed factors (`0x00B71EC0`) also skip it, but come after the round-end broadcasts with no
 /// read between them, so the pool's read still rebuilds. The Peninsular loot resentment
 /// (`0x00B541E0` → `0x00B544F0`) skips it too and is modelled so, as is the threatened factor on a
-/// threatening deal's answer (`0x00B72F00`, [`CampaignModel::apply_threatened`]). The other write
+/// threatening deal's answer (`0x00B72F00`, `CampaignModel::apply_threatened`). The other write
 /// without the broadcast belongs to an event the model lacks: `0x00AAB440` → `0x00B544F0` (a region
 /// revolt or handover, INFERRED: the caller is not traced). A faction's re-emergence (`0x00B2BB00` → `0x00B2BC10` /
-/// `0x00B72AC0`, [`CampaignModel::reemerge_faction`]) resets its records without it too and is
+/// `0x00B72AC0`, `CampaignModel::reemerge_faction`) resets its records without it too and is
 /// modelled so; only the protectorate a liberation makes broadcasts, through
 /// [`CampaignModel::make_protectorate`] (CAMPAIGN_FIDELITY.md "The relation is a stored copy").
 ///
@@ -762,7 +762,7 @@ fn transferable_at(model: &CampaignModel, areas: &[Area], i: usize) -> bool {
     !seen_by_a_human(model, reg)
 }
 
-/// Whether the director may hand the region to another faction ([`transferable_at`] on its area);
+/// Whether the director may hand the region to another faction (`transferable_at` on its area);
 /// false for a region the director's areas do not hold.
 pub fn transferable(model: &CampaignModel, region: RegionId) -> bool {
     let areas = areas(model);
@@ -916,7 +916,7 @@ fn key_of(model: &CampaignModel, f: FactionId) -> &str {
 }
 
 /// The at-war desire's step (`0x00BAC560`, CONFIRMED): for each faction `f` in the CAI world's
-/// order ([`ai_order`]) that is not human, still in the game and neither the rebels nor the
+/// order (`ai_order`) that is not human, still in the game and neither the rebels nor the
 /// pirates, each faction `g` of `f`'s enemy list that is not human and still in the game, unless
 /// this step already took the pair in either order: the pair's winner is drawn. The enemy list is
 /// `f`'s CAI relation belief's enemy list (count `+0x4C`, data `+0x50`; read through
@@ -967,9 +967,9 @@ pub fn at_war_step(model: &mut CampaignModel, order: &[FactionId], scores: &BTre
     }
 }
 
-/// The boost desire's step (`0x00BAC310`, CONFIRMED): the factions it [serves](served), in the CAI
+/// The boost desire's step (`0x00BAC310`, CONFIRMED): the factions it `serves`, in the CAI
 /// world's order, sorted by rival score, highest first (the exe's `std::sort`,
-/// [`crate::msvc_sort`]); the first `min(max(floor(n × PERCENTAGE), MIN), MAX)` of the `n` each
+/// `crate::msvc_sort`); the first `min(max(floor(n × PERCENTAGE), MIN), MAX)` of the `n` each
 /// get their `AMOUNT` (a faction's int) credited to the treasury. No RNG draw.
 ///
 /// The exe credits through an intention (treasury4, 2026-10-14, CONFIRMED): the step builds one per
@@ -994,14 +994,14 @@ pub fn boost_step(model: &mut CampaignModel, order: &[FactionId], scores: &BTree
 }
 
 /// The XP desire's step for armies (`0x00BAE910`, CONFIRMED): for each faction it
-/// [serves](served), in the CAI world's order, the chance `BASE_CHANCE + EXTRA_CHANCE_PER_TURN ×
+/// `serves`, in the CAI world's order, the chance `BASE_CHANCE + EXTRA_CHANCE_PER_TURN ×
 /// counter` ([`DirectorState::xp_counters`], added at 0 on first use; clamped as the transfer's) against a roll in [0, 1]:
 /// above it, the counter goes up by one. Else its armies with units that no human sees are
 /// weighed `n² − (rank sum / n)⁴` (`n` units, the integer mean rank; kept above 0, `0x00BA30B0`
 /// → `0x00BB5270`); with none, nothing changes; else a roll in [0, total] picks one
-/// ([`pick_index`]), each of its units draws its rank's steps (`0x00BA3240` → `0x00BD4A60`: of
-/// [`XP_RANK_STEPS`] `(min, max)`, the first `min` count, each other one draws a roll in [0, 1]
-/// and counts when it is at most [`XP_RANK_CHANCE`]) and the counter goes back to 0.
+/// (`pick_index`), each of its units draws its rank's steps (`0x00BA3240` → `0x00BD4A60`: of
+/// `XP_RANK_STEPS` `(min, max)`, the first `min` count, each other one draws a roll in [0, 1]
+/// and counts when it is at most `XP_RANK_CHANCE`) and the counter goes back to 0.
 ///
 /// ORIGINAL BUG (the pick loop at `0x00BAEE3F`..`0x00BAEEDA` in `0x00BAE910`): as the transfer's
 /// ([`pick`]), it drops the front army while the roll is above 0, so each army is picked with the
@@ -1073,8 +1073,8 @@ fn needs_replenish(model: &CampaignModel, force: &super::MilitaryForce, unit: &s
 
 /// The replenish desire's step for armies (`0x00BADA40`, CONFIRMED): the faction, army and unit
 /// allowances start at the `FACTION_` / `MOBILE_` / `UNIT_ARMY_ALLOWED` floats of the faction (of
-/// the owner for an army or unit). For each faction it [serves](served) with a faction allowance
-/// of at least 1, in the CAI world's order, the units that [need it](needs_replenish) with a unit
+/// the owner for an army or unit). For each faction it `serves` with a faction allowance
+/// of at least 1, in the CAI world's order, the units that `need it` with a unit
 /// allowance of at least 1, of its armies with units, unseen by the humans, with an army
 /// allowance of at least 1 (`0x00BA2A00`; in army, then unit, order) are listed; then, as many
 /// times as the list was long, while the faction allowance is at least 1: a unit is drawn

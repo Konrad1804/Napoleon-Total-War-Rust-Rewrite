@@ -292,7 +292,7 @@ impl CampaignModel {
 
     /// The round start's share of the candidates the `HistoricalEvents` handlers pushed, through the
     /// [`events.historical`](super::seams::HISTORICAL_EVENTS) seam: the messages go to `events`. The
-    /// candidates are freed. Without [`Self::open_historical_events`] first (a state the turn steps never
+    /// candidates are freed. Without `Self::open_historical_events` first (a state the turn steps never
     /// reach: the two steps run back to back and no save falls between them) there are none, logged once.
     pub fn historical_events_round_start(&mut self, events: &mut Vec<CampaignEvent>) {
         static UNOPENED_LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

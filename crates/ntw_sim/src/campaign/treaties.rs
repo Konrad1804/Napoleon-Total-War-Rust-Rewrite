@@ -18,7 +18,7 @@
 //! Not here: the AI's acceptance of a deal (§6), an AI ally's answer to a call to war (`0x00B268B0`
 //! asks it in `call_allies`: an AI decision; a human ally's waits in an [`AllyWarCall`]). The treaty money (regular payments, protectorate
 //! tribute and income) is booked into the running economics records by
-//! [`CampaignModel::change_treaty_money`] and paid by the round settle ([`super::economy::settle_round`]).
+//! `CampaignModel::change_treaty_money` and paid by the round settle ([`super::economy::settle_round`]).
 
 use super::details::{AttitudeFactor, RegularPayment, Relationship, ATTITUDE_FACTORS};
 use super::events::{CampaignEvent, CampaignMessage};
@@ -27,7 +27,7 @@ use super::population::ClassWarEvent;
 use super::world::{CampaignModel, GovernmentType, Stance};
 use super::CommandError;
 
-/// Who answered a call to war ([`CampaignModel::call_allies`]), as the exe lists them (`0x00B268B0`:
+/// Who answered a call to war (`CampaignModel::call_allies`), as the exe lists them (`0x00B268B0`:
 /// four lists at +0, +0x10, +0x20, +0x30; the zones' refresh walks +0, +0x20, +0x30, and the war
 /// notice skips a faction in any of the four, `0x00B2BEC0`). A waiting [`AllyWarCall`] keeps a copy
 /// (offer +0x1C..+0x5B, `0x00AE6260`), so the declaration resumes with them.
@@ -70,7 +70,7 @@ impl CalledAllies {
 
 /// A call to war waiting for a human ally's answer: the exe's 100-byte `pending_diplomacy` offer
 /// (`0x00885DA0`, vtable `0x01357314`), pushed on the campaign's pending stack (+0xF70, `0x008E2B80`) by
-/// [`CampaignModel::call_allies`] and answered by `RespondToAllyWarCall`
+/// `CampaignModel::call_allies` and answered by `RespondToAllyWarCall`
 /// ([`CampaignModel::respond_to_ally_war_call`], `CCQ_RESPOND_TO_ALLY_WAR_INVITATION` `0x009370F0` →
 /// `0x008BFA80`). CONFIRMED by disassembly (CAMPAIGN_FIDELITY.md §Diplomacy, "Allies called into a war").
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -316,13 +316,13 @@ impl CampaignModel {
     }
 
     /// `a` declares war on `b` (`DeclareWarAndCallAllies` `0x00B268B0`, CONFIRMED order):
-    /// 1. both sides' allies are called while `a` and `b` are still at peace ([`Self::call_allies`]): `b`'s
+    /// 1. both sides' allies are called while `a` and `b` are still at peace (`Self::call_allies`): `b`'s
     ///    first, then `a`'s; each joining ally's own war ([`Self::join_war`]) runs then;
     /// 2. if both sides are major powers (faction +0x524), the `war_declared` notice
     ///    ([`CampaignMessage::WarDeclared`], `0x009DAFE0`) to every listed faction
-    ///    ([`Self::listed_third_parties`], so never the rebels) in none of the call lists
+    ///    (`Self::listed_third_parties`, so never the rebels) in none of the call lists
     ///    (`0x00B2BEC0`), in list order, with no human test;
-    /// 3. then the war itself ([`Self::war_on`] with no ally, `0x00B26700`), so the third parties judge
+    /// 3. then the war itself (`Self::war_on` with no ally, `0x00B26700`), so the third parties judge
     ///    it by their attitude after the allies' wars and broken alliances;
     /// 4. then the zones of control again (`0x00B795A0`).
     ///
@@ -792,7 +792,7 @@ impl CampaignModel {
 
     /// `a` breaks its alliance (or patronage / protectorate) with `b` (`0x00B13840`):
     /// - when both are major powers, every human major power gets the `alliance_broken` message
-    ///   ("<b> - <a>", `0x009CA7B0`), in the world's faction-list order: the loop at `0x00B1387F..0x00B138E5`
+    ///   ("`<b>` - `<a>`", `0x009CA7B0`), in the world's faction-list order: the loop at `0x00B1387F..0x00B138E5`
     ///   walks model +0xF5C → +0x2C count / +0x30 array, the list the loader `0x0090BEB0` appends to in
     ///   `FACTION_ARRAY` file order without the rebels (CONFIRMED, CAMPAIGN_FIDELITY trade split). Ours:
     ///   [`World::factions_in_turn_order`](super::world::World::factions_in_turn_order), which the importer
@@ -803,7 +803,7 @@ impl CampaignModel {
     /// - `a`→`b` (`0x00B13A30`): the `alliance` factor set from the `break_alliance` event; stance neutral
     ///   (unless patron); commitment 0; a non-empty `allied_in_war_against` list gives back its first
     ///   item's access and is cleared, and when that access is none `b`'s forces leave each of `a`'s
-    ///   regions ([`Self::expel_from_lands_of`]; not from the war path, [`Self::break_alliance_with`]);
+    ///   regions (`Self::expel_from_lands_of`; not from the war path, `Self::break_alliance_with`);
     /// - `b`→`a` (`0x00B0CA20`): first, when `b` is `a`'s protectorate, the tie ends
     ///   ([`Self::end_protectorate_tie`], the patron `a` leaving `b`'s regions unless from the war path);
     ///   the `alliance` factor reset to 0, `alliance_broken` set from its event; stance neutral; commitment 0;
@@ -903,7 +903,7 @@ impl CampaignModel {
     /// `a` breaks its trade agreement with `b` (`BreakTradeAgreementWithFaction 0x00B29BB0`): `a`→`b` (`CancelTradeAgreementOnRelation 0x00B13C30`) `trade_broken` set from
     /// the `break_trade` event and `trade` cleared; `b`→`a` (`EndTradeAgreementForBrokenPartner 0x00B733B0`) `trade` cleared and `trade_broken`
     /// set from the `trade_broken` event; the flag cleared on both. Each side then removes only its first route
-    /// to the other ([`Self::remove_first_trade_route`]: `RemoveFirstTradeRouteToImporter 0x00BC0120`, once from
+    /// to the other (`Self::remove_first_trade_route`: `RemoveFirstTradeRouteToImporter 0x00BC0120`, once from
     /// `0x00B13C30` and once from `0x00B733B0`); any further routes of the pair stay. Then the price update
     /// `0x00BCB020(0)` (the call at `0x00B29BED`, after both records, before the diplomacy refresh). CONFIRMED.
     pub fn break_trade(&mut self, a: FactionId, b: FactionId) -> Result<Vec<CampaignEvent>, CommandError> {
@@ -985,7 +985,7 @@ impl CampaignModel {
     /// `a` withdraws the military access it gives `b` (`0x00B67BD0`): the cancel grievance (#26) grows by
     /// base − used share by the granted length (5: 50 − 10·elapsed; 10: 60 − 6·elapsed; 20: 70 − 7·elapsed/2;
     /// other: 90 − 5·elapsed/2, unsigned halves) and the access ends; then `b`'s forces leave each of `a`'s
-    /// regions ([`Self::expel_from_each_region_of`], unconditionally: the war abuse path, `0x00B0DAF0`, comes after
+    /// regions (`Self::expel_from_each_region_of`, unconditionally: the war abuse path, `0x00B0DAF0`, comes after
     /// the stance turned to war, so they may stay there; the move notices go to `events`). Returns the grievance added (the
     /// command path, `0x00B67B20`, also adds a third of it to `a`'s manager +0x20: [`World::access_cancel_marks`](super::World::access_cancel_marks)).
     pub fn cancel_military_access(&mut self, a: FactionId, b: FactionId, events: &mut Vec<CampaignEvent>) -> i32 {
@@ -1061,7 +1061,7 @@ impl CampaignModel {
     /// `payer` agrees to pay `payee` `amount` a turn for `turns` turns: a `REGULAR_PAYMENTS` item on the payer's
     /// record towards the payee (`0x00B54FC0` → `0x00B55010`, CONFIRMED), and the friendship raised to
     /// min(turns, 10) (S1_LEFTOVERS.md #15). The item books `amount` into the payer's category 22 and the
-    /// payee's category 8 while it lives ([`Self::change_treaty_money`]; `0x00B55010` books a temporary item,
+    /// payee's category 8 while it lives (`Self::change_treaty_money`; `0x00B55010` books a temporary item,
     /// pushes its copy and destroys the temporary, a net single booking), so each round end pays it once.
     pub fn regular_payment(&mut self, payer: FactionId, payee: FactionId, amount: i32, turns: u32) -> Result<Vec<CampaignEvent>, CommandError> {
         self.check_diplomacy_pair(payer, payee)?;
@@ -1094,7 +1094,7 @@ impl CampaignModel {
     ///
     /// With the stances the money starts, before the other alliances break: the protectorate's tribute
     /// (`0x00B104E0`'s end, `0x00AF8130`) and the patron's income (`0x00B10480`), each a fifth of the
-    /// protectorate's running categories 5..7 (`0x00BBCD00`, [`Self::refresh_protectorate_money`]).
+    /// protectorate's running categories 5..7 (`0x00BBCD00`, `Self::refresh_protectorate_money`).
     pub fn make_protectorate(&mut self, protectorate: FactionId, patron: FactionId) -> Result<Vec<CampaignEvent>, CommandError> {
         self.check_diplomacy_pair(protectorate, patron)?;
         let mut events = Vec::new();
@@ -1205,7 +1205,7 @@ impl CampaignModel {
     /// `alliance_broken`, no commitment change (unlike [`Self::break_alliance`]). Before the broadcast
     /// (unless its skip flag is set: only the war path's alliance break, `0x00B0CA20` passing its war
     /// flag, sets it; `0x00B104E0` passes 0) the patron's forces leave each of the protectorate's regions
-    /// (`0x008D9DC0` per region of its list, [`Self::expel_from_lands_of`]). It also runs `0x00A0B570` per character of
+    /// (`0x008D9DC0` per region of its list, `Self::expel_from_lands_of`). It also runs `0x00A0B570` per character of
     /// the patron and refreshes both factions' path-grid obstacles (`0x00B795A0`, `0x00B67490`), which
     /// `plan_path` builds at search time from the stances.
     pub fn end_protectorate_tie(&mut self, protectorate: FactionId, patron: FactionId) -> Result<Vec<CampaignEvent>, CommandError> {
@@ -1250,7 +1250,7 @@ impl CampaignModel {
     /// 2. the alliance commitment (#6) −1;
     /// 3. military access (#3): timed access counts down (#25 elapsed +1, #19 streak +1); indefinite access
     ///    keeps the streak growing; none resets it. Timed access running out (1 → 0) sends the target's
-    ///    forces out of the faction's regions ([`Self::expel_from_lands_of`]). When the count-down leaves
+    ///    forces out of the faction's regions (`Self::expel_from_lands_of`). When the count-down leaves
     ///    one turn (2 → 1), the target gets the `military_access_prompt` message about the faction
     ///    ([`CampaignMessage::MilitaryAccessPrompt`], `0x00A0E630`), returned with the other events.
     /// 4. `allied_in_war_against`: items of factions out of the game dropped, saved access turns −1;
@@ -1258,12 +1258,12 @@ impl CampaignModel {
     ///    military access;
     /// 6. at war: the war balances #10 and #11 (`war_balances`), #12 and #13 +1;
     /// 7. war momentum (#7): positive −2 (to 0), negative +1 (to 0);
-    /// 8. the protectorate tribute or patron income set again ([`Self::refresh_protectorate_money`]); regular
+    /// 8. the protectorate tribute or patron income set again (`Self::refresh_protectorate_money`); regular
     ///    payments: turns −1, finished ones removed, their money taken back out of both running records
-    ///    ([`Self::change_treaty_money`]). The faction's own settle has already paid them this round (the
+    ///    (`Self::change_treaty_money`). The faction's own settle has already paid them this round (the
     ///    payer's step runs after its settle). ORIGINAL BUG (`0x0086A120`): the exe removes a finished item
     ///    here at once, so a payee whose economy runs later in the round loses the last payment; ours
-    ///    removes it after the payee's settle ([`Self::drop_finished_payments_to`]), so the payee receives
+    ///    removes it after the payee's settle (`Self::drop_finished_payments_to`), so the payee receives
     ///    every payment the payer makes in either turn order;
     /// 9. the cancel grievance (#26) −2 (to 0); embargo turns (#27) −1.
     ///
@@ -1410,7 +1410,7 @@ impl CampaignModel {
 
 /// The original's cap on a proposed payment (the seam [`super::seams::PROPOSED_PAYMENT`]): the payment
 /// record's copy (vtable `0x01381EDC` slot +0x44, `0x00C4AB20`), run when the record is set
-/// ([`CampaignModel::propose_payment`]; the exe's `0x00C11B80` → `0x00C49AA0`, from the propose
+/// (`CampaignModel::propose_payment`; the exe's `0x00C11B80` → `0x00C49AA0`, from the propose
 /// command), before the panel's row text is built from the result (`0x00C4AB85`). `amount` is
 /// in the record's sign ([`super::negotiation::DealPayment`]: negative, offered by `proposer`), for
 /// `turns` turns. An offer paid once (turns 1, amount negative) offers at most what the proposer
@@ -1437,7 +1437,7 @@ impl CampaignModel {
     /// What a deal's payment record holds when `proposer` proposes `amount` for `turns` turns (the
     /// record's sign, [`super::negotiation::DealPayment`]): the rule seam
     /// [`super::seams::PROPOSED_PAYMENT`] (the original's is [`proposed_payment`]). Called once, when
-    /// the record is set ([`Self::propose_payment`]): the panel's row, the AI's evaluation and the
+    /// the record is set (`Self::propose_payment`): the panel's row, the AI's evaluation and the
     /// accepted deal all read the record.
     pub fn proposed_payment(&self, proposer: FactionId, amount: i32, turns: u32) -> i32 {
         self.rules.seams.proposed_payment.rule()(self, proposer, amount, turns)
@@ -1876,7 +1876,7 @@ impl CampaignModel {
     }
 
     /// `x` joins `ally`'s war on `enemy` (`0x00B268B0`'s joined step): `x`'s own war on `enemy` on
-    /// `ally`'s behalf ([`Self::war_on`] with the ally) unless they are already at war, then
+    /// `ally`'s behalf (`Self::war_on` with the ally) unless they are already at war, then
     /// `0x00B0CCE0` on (ally, x) and (x, ally): the access they give each other is saved for this war
     /// (#17) and becomes indefinite.
     pub fn join_war(&mut self, x: FactionId, enemy: FactionId, ally: FactionId) -> Result<Vec<CampaignEvent>, CommandError> {

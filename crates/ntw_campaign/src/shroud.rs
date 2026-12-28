@@ -146,8 +146,8 @@ pub(crate) fn read(esf: &EsfFile, model: &mut CampaignModel) {
     read_trade(esf, model);
 }
 
-/// The trade segments' sight shapes and the routes on them (`TRADE_SEGMENTS[]` = {[COMMERCE_RAIDS],
-/// u32 n, 4n coord2d, f32[n], f32[n], f32, u32, u32[] domestic route ids, u32[] international route
+/// The trade segments' sight shapes and the routes on them (`TRADE_SEGMENTS[]` = {`COMMERCE_RAIDS`,
+/// u32 n, 4n coord2d, f32`n`, f32`n`, f32, u32, u32[] domestic route ids, u32[] international route
 /// ids, u32, f32, `LINE_OF_SIGHT`, i32, bool}; a route's id is the u32 after its record in
 /// `FACTION_DOMESTIC_TRADE_ROUTES_ARRAY` / `FACTION_INTERNATIONAL_TRADE_ROUTES_ARRAY`, also its
 /// record's last i32).

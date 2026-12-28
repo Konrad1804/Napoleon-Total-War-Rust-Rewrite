@@ -1,15 +1,15 @@
 //! A faction's capital through owner changes, and a faction's end (CAMPAIGN_FIDELITY.md
 //! "Broadcasters": faction destruction).
 //!
-//! - Every owner change moves the capitals ([`CampaignModel::capital_after_owner_change`]): the old
+//! - Every owner change moves the capitals (`CampaignModel::capital_after_owner_change`): the old
 //!   owner that loses its capital picks the nearest region it still holds (`0x008BA580` →
 //!   `0x008DABC0`), the new owner makes the region its capital when it has none or the region is
 //!   its home (`AddRegionToFaction` `0x008AE270`).
 //! - A capture, the campaign director's transfer or a deal (not a liberation) that leaves the old
-//!   owner without a capital ends it ([`CampaignModel::end_if_capital_lost`], `0x00A64AC0`):
-//!   [`CampaignModel::destroy_faction`] (`0x008AB6C0` with no killer).
+//!   owner without a capital ends it (`CampaignModel::end_if_capital_lost`, `0x00A64AC0`):
+//!   `CampaignModel::destroy_faction` (`0x008AB6C0` with no killer).
 //! - A faction destroyed by another (the script's `grant_faction_handover`, a mission's takeover
-//!   reward) hands its regions to the killer ([`CampaignModel::destroy_faction_by`], `0x008AB6C0`
+//!   reward) hands its regions to the killer (`CampaignModel::destroy_faction_by`, `0x008AB6C0`
 //!   with a killer; [`CampaignModel::grant_faction_handover`], [`CampaignModel::take_over_faction`]).
 
 use std::collections::BTreeSet;
@@ -280,14 +280,14 @@ impl CampaignModel {
 
     /// The script's `grant_faction_handover(killer, target, min_turn, max_turn)` (binding `0x00978950`,
     /// CONFIRMED): `target` still in the game (faction +0x824 clear) may be destroyed by `killer`
-    /// ([`Self::destroy_faction_by`]) once per call between turns `min_turn` and `max_turn` (both
+    /// (`Self::destroy_faction_by`) once per call between turns `min_turn` and `max_turn` (both
     /// included; a `max_turn` below `min_turn` is raised to it, `0x00978A55`), the turn being the
     /// calendar's elapsed turns. Inside the window one campaign RNG draw (`0..=100`,
     /// [`crate::rng::CaRng::percent_0_100`]) is made and the faction is destroyed when
     /// `100.0 / (max_turn − turn + 1)` (f32) is at least the draw, or on `max_turn` itself, so the
     /// chance rises to certain by the last turn. Outside the window, or with the target out of the
     /// game, nothing happens and no draw is made. Returns the destruction's events when the target was
-    /// destroyed ([`Self::destroy_by_command`]: an AI target destroyed by a killer posts no
+    /// destroyed (`Self::destroy_by_command`: an AI target destroyed by a killer posts no
     /// `FactionDestroyed`).
     pub fn grant_faction_handover(&mut self, killer: FactionId, target: FactionId, min_turn: i32, max_turn: i32) -> Option<Vec<CampaignEvent>> {
         if self.world.faction_details.get(&target).is_some_and(|d| d.out_of_game == Some(true)) {
@@ -308,9 +308,9 @@ impl CampaignModel {
     }
 
     /// A mission's takeover reward (`0x00A06050`, after its money; CONFIRMED): the mission's target
-    /// faction (mission +0x68) is destroyed by the mission's owner ([`Self::destroy_by_command`]),
+    /// faction (mission +0x68) is destroyed by the mission's owner (`Self::destroy_by_command`),
     /// with no other check. Returns the destruction's events, or `None` when it was refused (the owner
-    /// is the target, logged by [`Self::destroy_faction_by`]). Mission completion is not modelled yet,
+    /// is the target, logged by `Self::destroy_faction_by`). Mission completion is not modelled yet,
     /// so nothing calls this (the reward is only saved, [`super::details::CampaignMission::reward_takeover`]).
     pub fn take_over_faction(&mut self, target: FactionId, owner: FactionId) -> Option<Vec<CampaignEvent>> {
         self.destroy_by_command(target, owner)

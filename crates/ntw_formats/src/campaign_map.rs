@@ -432,9 +432,9 @@ pub struct RegionMap {
 pub type GroundArea = Vec<(bool, Vec<(f32, f32)>)>;
 
 /// One ground type's polygons in `regions.esf` `groundtypes/region_data/regions[]` (CONFIRMED
-/// structure: {utf16 `campaign_ground_types` key, ascii `land`, bounds, [areas], i32}; an area is
-/// {bool, bool, bool, bounds, u16, [outlines], u16, u16} without faces; an outline is {bool outer,
-/// bounds, u32[] vertex indices into `groundtypes/region_data/vertices`, [connectivity]}). The
+/// structure: {utf16 `campaign_ground_types` key, ascii `land`, bounds, `areas`, i32}; an area is
+/// {bool, bool, bool, bounds, u16, `outlines`, u16, u16} without faces; an outline is {bool outer,
+/// bounds, u32[] vertex indices into `groundtypes/region_data/vertices`, `connectivity`}). The
 /// types partition the map: the base type (`grassland` on the European map) is one area covering
 /// the map whose other outlines are holes.
 #[derive(Debug, Clone, PartialEq, Default)]

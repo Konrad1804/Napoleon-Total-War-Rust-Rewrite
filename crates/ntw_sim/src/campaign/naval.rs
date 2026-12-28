@@ -14,7 +14,7 @@
 //! `(#20 + #21) × (guns >> 1) × 3` (× 1.5 for bomb ketches and rocket ships), the morale #1 against the highest #1
 //! of all types, and the range classes (line of battle 3, frigate and galley 2, others 1). The battle record
 //! behind them was read with the debugger in a vanilla session (CAMPAIGN_FIDELITY.md §Naval autoresolve).
-//! Ship captures are shared out by the captives step (`0x0074F710` / `0x0075C090`, [`captives`]). Not modelled: the
+//! Ship captures are shared out by the captives step (`0x0074F710` / `0x0075C090`, `captives`). Not modelled: the
 //! post-battle force rebuild (state 6, `0x009DB270`), which places a unit whose force is gone on a free spot
 //! within 3 map units (`0x00B38F10`) and sells a ship that finds none for `0x008E1BC0` (credit, category 2,
 //! `0x009DB7C0`; CAMPAIGN_FIDELITY.md §Treasury changes); ours joins the captured ship to the captor's force

@@ -241,7 +241,7 @@ pub fn grow(model: &CampaignModel, reg: &Region, pop: u32, state: &PopulationSta
 pub enum ClassWarEvent {
     /// Kinds 0..=5, a battle result's step (`0x008ACCF0`, for each side's capital): the factor gains
     /// [`BATTLE_WAR_CHANGE`]`[kind]`. Called by the battle result's class war step in the post-battle state 4
-    /// (`0x008F7880` at `0x008F7B7C`, CONFIRMED; [`CampaignModel::battle_class_war`]), which picks the kind from
+    /// (`0x008F7880` at `0x008F7B7C`, CONFIRMED; `CampaignModel::battle_class_war`), which picks the kind from
     /// the battle type and the sides' result codes.
     Battle(u8),
     /// Kind 6: the region's owner declared war on the other faction (`0x00B27070` → `0x00A63490`).
@@ -251,7 +251,7 @@ pub enum ClassWarEvent {
 /// The war factor's change per battle-result kind (the i32 table `0x014579F0`, CONFIRMED by reading
 /// memory): kinds 0 and 1 for the loser (result codes 13/14 and 15/16), 2 and 3 for the winner (8/9 and
 /// 10/11), 4 and 5 for the loser and the winner of an assault on a walled settlement (battle types 6 and 7),
-/// which `0x008ACCF0` tests first ([`CampaignModel::battle_class_war`]).
+/// which `0x008ACCF0` tests first (`CampaignModel::battle_class_war`).
 pub const BATTLE_WAR_CHANGE: [i32; 6] = [-1, -2, 1, 2, -4, 4];
 
 /// The war factor's range (`0x008A94D0` clamps after every change: below −15 to −15, above 6 to 6).
@@ -371,7 +371,7 @@ pub fn riot_chance(positive: i32, negative: i32) -> i32 {
 ///
 /// Only the first two of the sorted list can be picked, so ours scans for them (a later slot goes ahead only
 /// when strictly lower, as in the stable sort) and builds no list. The 13 slots are the class's fixed
-/// happiness layout (class +0x04..+0x34, saved as `POPULATION_CLASS` #1 i32[13]), not a content count.
+/// happiness layout (class +0x04..+0x34, saved as `POPULATION_CLASS` #1 i32\[13\]), not a content count.
 ///
 /// ORIGINAL BUG: with no slot below 0 it reads the list it never allocated (a null pointer) and crashes
 /// (`0x008B37D0`). It is reachable: the riot check runs on the stored order of the last refresh, while the
@@ -1068,7 +1068,7 @@ impl CampaignModel {
     /// (+0x21C) and zeroes it. The model keeps no template, and the save rewrites REGION #34 as loaded, so
     /// an own save keeps a template the original would have dropped.
     ///
-    /// The caller is [`CampaignModel::remove_force`], the one path a force leaves the world.
+    /// The caller is `CampaignModel::remove_force`, the one path a force leaves the world.
     pub fn crack_down_after_last_rising(&mut self, force: super::ids::ForceId) {
         let Some(region) = self.world.region_risen_armies.iter().find(|(_, armies)| armies.contains(&force)).map(|(r, a)| (*r, a.len())) else {
             return;

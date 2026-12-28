@@ -221,7 +221,7 @@ pub fn rank_original(model: &CampaignModel, c: CharacterId, own: &BonusRead<'_>,
 ///   fort and settlement assault 3/6 `land_command_siege_attack` / `land_command_siege_defence`; the rest
 ///   (4, 5, 7, 8, 13) nothing;
 /// - against the other side's faction (the first defender's for the attacker, the attacker's for a
-///   defender, [`CampaignModel::battle_sides`]), unless it is the rebels (no faction record, +0x514
+///   defender, `CampaignModel::battle_sides`), unless it is the rebels (no faction record, +0x514
 ///   null): each of [`super::features::CampaignFeatures::enemy_rank_bonuses`] it matches, by key or by
 ///   culture ([`super::characters::CharacterRules::culture`]).
 pub fn pending_battle_bonus(model: &CampaignModel, c: CharacterId, own: &BonusRead<'_>, faction: bool) -> i32 {
@@ -552,7 +552,7 @@ impl CampaignModel {
     /// A detected attempt (`0x00B0D870` assassination, `0x00B67FD0` sabotage, `0x00B71CF0`
     /// spying; CONFIRMED): the victim's attitude towards the agent's faction takes the misdeed's
     /// victim values, every other faction's (neither victim nor culprit) the third-party values,
-    /// then the diplomacy-changed broadcast ([`Self::diplomacy_changed`], `CALL [[model+0x3A8]+8]`
+    /// then the diplomacy-changed broadcast (`Self::diplomacy_changed`, `CALL [[model+0x3A8]+8]`
     /// at `0x00B0D92F` / `0x00B6808F` / `0x00B71DAF`). Nothing at all when the victim is the rebels
     /// (no faction record, `0x008CEEF0`; [`Self::is_rebel_faction`]).
     pub fn detected_misdeed(&mut self, culprit: FactionId, victim: FactionId, m: Misdeed) {
@@ -830,7 +830,7 @@ pub enum SpyTarget {
 /// `subterfuge_counterspying` (bonus 99), 0..=9, 0 without one; f = 0.5 for a settlement (or a
 /// fort), half the unit count for a force; S / (S + f + C) × 100 truncated, then 5..=95 (5 when S
 /// is 0). `None` without `can_spy` (INFERRED gate: the order needs the ability) or a target of his
-/// own faction. PROVISIONAL: the protector of a settlement is [`building_protector`]; a force has
+/// own faction. PROVISIONAL: the protector of a settlement is `building_protector`; a force has
 /// none (the original asks `0x00B417E0` for the target side's best spy, see there).
 pub fn spy_chance(model: &CampaignModel, agent: CharacterId, target: SpyTarget) -> Option<i32> {
     if ability(model, agent, ABILITIES[5]) < 1 {
@@ -1136,7 +1136,7 @@ pub fn army_sabotage_chance(model: &CampaignModel, agent: CharacterId, force: Fo
 /// when it has a commander and that commander is not of `player`'s faction (the local player's,
 /// `0x009BF110`). No chance or ability test here: the order is queued as `CCQ_SABOTAGE_ARMY`
 /// (`0x00983910`, SubmitSabotageArmyCommand) and the arrival
-/// ([`CampaignModel::sabotage_army`]) asks [`army_sabotage_chance`].
+/// (`CampaignModel::sabotage_army`) asks [`army_sabotage_chance`].
 ///
 /// PROVISIONAL: the exe first takes the army the agent accompanies (character +0x198) and its
 /// commander, with no faction test; the model keeps no accompanying characters (`MILITARY_FORCE`

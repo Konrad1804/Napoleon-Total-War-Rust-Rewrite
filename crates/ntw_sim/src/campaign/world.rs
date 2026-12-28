@@ -804,7 +804,7 @@ pub struct World {
     /// [`Region::fortification`] and has no `FORT_ARRAY` entry. So this map only fills from a file
     /// that already has forts.
     ///
-    /// Hashed by [`World::state_hash`] (nothing changes a fort, so a differing hash means the file
+    /// Hashed by `World::state_hash` (nothing changes a fort, so a differing hash means the file
     /// loaded a different set), but no rule writes it yet.
     pub forts: BTreeMap<FortId, Fort>,
     /// `CHARACTER` records (W3 §3.5). In the ESF they live inside each faction's
@@ -880,7 +880,7 @@ pub struct World {
     /// but no entry gets a route built over the network ([`CampaignModel::build_trade_route`];
     /// PROVISIONAL candidate set) and its volumes from the supply split.
     pub trade_paths: BTreeMap<(FactionId, FactionId), Vec<super::trade::TradePath>>,
-    /// Commodity prices in `COMMODITIES_ORDER` (`CAMPAIGN_TRADE_MANAGER` u32[8] #4, CONFIRMED by
+    /// Commodity prices in `COMMODITIES_ORDER` (`CAMPAIGN_TRADE_MANAGER` u32\[8\] #4, CONFIRMED by
     /// the stored route values). Kept as loaded (how the original moves them is not read).
     pub commodity_prices: Vec<u32>,
     /// Each faction's domestic routes (`DOMESTIC_TRADE_ROUTES`): from the off-map trade nodes to its
@@ -1094,8 +1094,8 @@ pub struct World {
     #[cfg_attr(feature = "serde", serde(default))]
     pub siege_turn_started: std::collections::BTreeSet<ForceId>,
     /// New armies marching to the commander they were recruited through, in the order they were
-    /// raised ([`Reinforcement`]; [`CampaignModel::spawn_reinforcement`] adds them in a region's
-    /// update, [`CampaignModel::march_reinforcements`] steps them after the faction's regions, in the
+    /// raised ([`Reinforcement`]; `CampaignModel::spawn_reinforcement` adds them in a region's
+    /// update, `CampaignModel::march_reinforcements` steps them after the faction's regions, in the
     /// same turn start). An entry whose order could not be given stays for the next turn start, and
     /// a rebel entry, should one exist, stays for good (the rebels' turn start skips the manager, `0x008F2B47`), so the
     /// list is saved (the original's `ARMY_REINFORCEMENT_MANAGER`, written by `0x00AFB6C0`).
@@ -1103,8 +1103,8 @@ pub struct World {
     pub reinforcements: Vec<Reinforcement>,
     /// The orders that go on over several turns, by the character who holds one
     /// ([`StandingOrder`]; the exe's order object in the character's holder, +0x9C).
-    /// [`CampaignModel::walk`] drops a character's order when he is given another, and
-    /// [`CampaignModel::resume_standing_orders`] carries them on at the faction's turn start.
+    /// `CampaignModel::walk` drops a character's order when he is given another, and
+    /// `CampaignModel::resume_standing_orders` carries them on at the faction's turn start.
     #[cfg_attr(feature = "serde", serde(default))]
     pub standing_orders: BTreeMap<CharacterId, StandingOrder>,
     /// The sight cell grid (`super::visibility`), from the loaded file; `None` when unknown.
@@ -1150,7 +1150,7 @@ pub struct World {
     /// building `WORLD`) and the writer `0x008EBAB0` saves it (`0x008EBC11`); nothing else writes it,
     /// so it comes from the start position or save only. The victory check `0x0096CD10` tests it
     /// (`0x0096CEA9`) before it tells another human of the winner's victory
-    /// ([`CampaignModel::victory_check`](super::CampaignModel::victory_check)). The save writer
+    /// (`CampaignModel::victory_check`). The save writer
     /// keeps the source file's value. An own save from before the field reads false.
     #[cfg_attr(feature = "serde", serde(default))]
     pub multiplayer_campaign: bool,
@@ -1225,7 +1225,7 @@ pub struct World {
     /// `0x0096FCE0` still marks the faction won and fires its own event but posts no `campaign_won`
     /// message (test `0x0096FFE7`), and the victory check `0x0096CD10` fires no win event +0x120 for
     /// a winner and skips that winner's multiplayer campaign-over step (test `0x0096CE9C`); the
-    /// losers' event +0x138 is unchanged. Ours: [`CampaignModel::victory_check`] and the victory test
+    /// losers' event +0x138 is unchanged. Ours: `CampaignModel::victory_check` and the victory test
     /// ([`super::outcome::victory_state_original`]) read it. Set in the tut start position (as its scripts set it);
     /// saved at #32 by the writer `0x009A1070`. An own save from before the field reads false.
     #[cfg_attr(feature = "serde", serde(default))]
@@ -1390,13 +1390,13 @@ impl World {
         ch.garrisoned_in.filter(|_| !in_force())
     }
 
-    /// The settlement `character` is a resident of, if any (see [`Self::resident_region`]).
+    /// The settlement `character` is a resident of, if any (see `Self::resident_region`).
     pub fn residence_of(&self, character: CharacterId) -> Option<RegionId> {
         let ch = self.characters.get(&character)?;
         Self::resident_region(ch, || self.force_characters().any(|c| c == character))
     }
 
-    /// `region`'s settlement residents, in id order (see [`Self::resident_region`]). The forces are
+    /// `region`'s settlement residents, in id order (see `Self::resident_region`). The forces are
     /// read once per call, and only when a character is inside the settlement.
     pub fn settlement_residents(&self, region: RegionId) -> Vec<CharacterId> {
         self.settlement_residents_where(region, |_| true)
@@ -1414,7 +1414,7 @@ impl World {
     }
 
     /// Every settlement resident and his settlement, in one pass (the save writer builds it once
-    /// per save; see [`Self::resident_region`]).
+    /// per save; see `Self::resident_region`).
     pub fn settlement_residence_index(&self) -> BTreeMap<CharacterId, RegionId> {
         let in_force = self.force_character_set();
         self.characters.values().filter_map(|c| Some((c.id, Self::resident_region(c, || in_force.contains(&c.id))?))).collect()
@@ -1867,7 +1867,7 @@ pub struct PortBlockade {
     /// only by the character attack step `0x0095B370` (at `0x0095B667`), on the attacker's docked port (navy
     /// +0xE0) when that port is the one the attacked navy blockades (navy +0xE8); while it is set the same
     /// attack is refused. Cleared only by the lift `0x00A784E0` (CONFIRMED by decompile), so the docked navy
-    /// attacks once per blockade ([`CampaignModel::sally`]).
+    /// attacks once per blockade (`CampaignModel::sally`).
     pub docked_navy_attacked: bool,
 }
 
@@ -2354,7 +2354,7 @@ pub enum SlotRef {
 /// - `army_fort_Tooltip_12006e` = "Build fort || Building a fort requires a general and you must be
 ///   within your own region. || ...";
 /// - `campaign_map_tooltips_advice_line_armynon_player_fort` = "Forts allow armies to remain
-///   protected while outside of their cities. If the fort is already occupie[d] ...";
+///   protected while outside of their cities. If the fort is already occupie`d` ...";
 /// - `campaign_map_tooltips_tooltip_line_armyplayer_fort` = "Right click to enter fort", and
 ///   `..._rakeplayer_fort` the same, `..._army_can_ambushnon_player_fort` = "Right click to take
 ///   fort".

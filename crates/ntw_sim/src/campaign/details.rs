@@ -99,7 +99,7 @@ pub struct CharacterDetails {
     pub hidden: bool,
     /// `CHARACTER` #18 u32 (+0x4D0, CONFIRMED offset from the loader `0x00991520` at `0x00991D33`): the
     /// sieges laid to the settlement whose garrison he commands (LaySiege `0x008AF6A0` adds 1 at
-    /// `0x008AF709`; [`super::CampaignModel::start_siege`]). Read by the script's `DefensiveSiegesFought`
+    /// `0x008AF709`; `super::CampaignModel::start_siege`). Read by the script's `DefensiveSiegesFought`
     /// (`0x0089EC50`); every character maker sets 0.
     #[cfg_attr(feature = "serde", serde(default))]
     pub defensive_sieges: u32,
@@ -257,7 +257,7 @@ pub struct FactionDetails {
     /// `0x008AE270` makes the capital again when the faction gains it (CONFIRMED; equal to the capital
     /// in every startpos).
     pub capital_2: Option<RegionId>,
-    /// The utf16 religion key after `FACTION`'s u32[1] and bool (`rel_catholic`).
+    /// The utf16 religion key after `FACTION`'s u32\[1\] and bool (`rel_catholic`).
     pub religion: String,
     /// The `FACTION` bool right before `CHARACTER_ARRAY` (faction +0x524): a major power. CONFIRMED: the
     /// exe reads it there (0x0087A190) and picks `faction_gdp_other` for a major, else
@@ -265,7 +265,7 @@ pub struct FactionDetails {
     /// Ottomans and Spain in the eur startpos. `None` when not loaded.
     pub major: Option<bool>,
     /// Trade income as the original last stored it: `FACTION_ECONOMICS` history, last `ECONOMICS_DATA`,
-    /// #1[2] (income category 7, written by the trade code 0x00BB3490; CONFIRMED position). Kept for
+    /// #1\[2\] (income category 7, written by the trade code 0x00BB3490; CONFIRMED position). Kept for
     /// checks (the model computes trade income itself).
     pub stored_trade_income: Option<i32>,
     /// `FACTION_TECHNOLOGY_MANAGER` `techs[]`: (technology key, state). States (CAMPAIGN_FIDELITY.md
@@ -299,7 +299,7 @@ pub struct FactionDetails {
     pub exposed: Vec<CharacterId>,
     /// The `FACTION` bool faction +0x824: the faction is out of the game (CONFIRMED: the loader
     /// reads it at `0x0087B4CC`..`0x0087B4D5`, right before the u32 +0x828; the destruction
-    /// `0x008AB6C0` sets it, [`CampaignModel::destroy_faction_by`](super::CampaignModel::destroy_faction_by)).
+    /// `0x008AB6C0` sets it, `CampaignModel::destroy_faction_by`).
     /// Set at the start for the factions that only emerge later. `None` when the file lacks it (an
     /// own save from before the flag was kept), until the load fills it ([`CampaignModel::fill_out_of_game_flags`](super::CampaignModel::fill_out_of_game_flags)).
     #[cfg_attr(feature = "serde", serde(default))]
@@ -308,7 +308,7 @@ pub struct FactionDetails {
     /// the script condition `FactionDestroyedByCharacterFaction` reads (`0x0089F4B0`: the context
     /// character's faction). CONFIRMED: the only setter is the destruction of an AI faction by a killer
     /// (`DestroyFactionAndResetRelations` `0x008AB6C0` at `0x008ABC50`, the killer's flag, before its regions
-    /// pass; [`CampaignModel::destroy_faction_by`](super::CampaignModel::destroy_faction_by)); the faction's
+    /// pass; `CampaignModel::destroy_faction_by`); the faction's
     /// own turn end clears it with [`Self::war_started`] (the word write at `0x008BD408`), the constructor
     /// (`0x0098C2F0` at `0x0098CFD5`) starts it clear. Loaded and saved as the bool before
     /// [`Self::war_started`] (the loader `0x0087A190` reads +0x924 / +0x925 / +0x926 in that order; the
@@ -517,7 +517,7 @@ pub struct Relationship {
     /// #8 i32 protectorate tribute the owner pays while it is the target's protectorate: an expense of its
     /// economics group 6 (category 24), set when the tie is made and at each round end and start to a fifth
     /// of the owner's running categories 5..7 (CONFIRMED: tracker `0x00AE55D0`, setter `0x00AF8130`, value
-    /// `0x00BBCD00`; booked by [`super::economy::book_treaty_money`]).
+    /// `0x00BBCD00`; booked by `super::economy::book_treaty_money`).
     pub protectorate_tribute: i32,
     /// #9 i32 protectorate income the owner receives as the target's patron: an income of its economics
     /// group 2 (category 10), the same value as the protectorate's tribute (CONFIRMED: `0x00BBE9A0(new −
@@ -541,7 +541,7 @@ pub struct Relationship {
     pub unknown_16: u32,
     /// #17 `ALLIED_IN_WAR_AGAINST[]` (CONFIRMED).
     pub allied_in_war_against: Vec<AlliedWar>,
-    /// #18 u32[14] `force_diplomacy` permissions per [`DIPLOMACY_OPTIONS`] entry: 0 allowed,
+    /// #18 u32\[14\] `force_diplomacy` permissions per [`DIPLOMACY_OPTIONS`] entry: 0 allowed,
     /// +1 the owner declines the option from the target, +2 the owner may not propose it
     /// ([`diplomacy_option_value`]; CONFIRMED; 0 everywhere in the samples). Read through
     /// [`CampaignModel::may_propose`](super::CampaignModel::may_propose) /
@@ -575,7 +575,7 @@ pub struct Relationship {
 
 impl Relationship {
     /// The money a turn of the regular payments the owner makes to the target: the wrapping sum of the
-    /// items' amounts, as their trackers book it (one line each, [`super::economy::book_treaty_money`]).
+    /// items' amounts, as their trackers book it (one line each, `super::economy::book_treaty_money`).
     pub fn payments_total(&self) -> i32 {
         self.payments.iter().fold(0i32, |s, p| s.wrapping_add(p.amount))
     }

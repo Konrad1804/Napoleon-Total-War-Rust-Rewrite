@@ -12,7 +12,7 @@
 //!   and members (count `+0x108`, data `+0x10C`: `0x00A6FE10`, `0x00A71BC0`).
 //! * **Change state** (belief update `0x00AB6ED0`, accessor `0x00A75460`): for the region's
 //!   owner (`0x00A734B0`), LOST when its group is the region alone, REDUCED when the group has two
-//!   regions, else SPLIT when the rest of the group falls apart without the region ([`split`]),
+//!   regions, else SPLIT when the rest of the group falls apart without the region (`split`),
 //!   REDUCED otherwise. For any other faction (`0x00A73660`), the groups of the region's
 //!   neighbours outside its own group (distinct, `0x00A753D0`) of its area type that the faction
 //!   owns: none NEW, one INCREASED, two or more MERGED. A faction with no entry reads NEW

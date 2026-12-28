@@ -395,7 +395,7 @@ pub enum CampaignEvent {
         /// Points walked, from the old position to the new one.
         path: Vec<(f32, f32)>,
     },
-    /// Project event: a faction left the game ([`super::CampaignModel::destroy_faction`]; the exe
+    /// Project event: a faction left the game (`super::CampaignModel::destroy_faction`; the exe
     /// posts its event +0x108 there, whose script name is not traced).
     FactionDestroyed {
         /// The faction.
@@ -404,7 +404,7 @@ pub enum CampaignEvent {
     /// Project event: a faction's campaign outcome plays a movie ([`super::CampaignModel::outcome_movie`];
     /// the exe's movie listener `0x0099B720` queues it on campaign +0x288 and the UI shows it in
     /// `event_movie_panel`). Pushed after the [`Self::FactionDestroyed`] of a human faction, and by the
-    /// victory check ([`super::CampaignModel::victory_check`]) for a winner and, in multiplayer, for the
+    /// victory check (`super::CampaignModel::victory_check`) for a winner and, in multiplayer, for the
     /// other human.
     OutcomeMovie {
         /// The faction the movie is for.
@@ -414,7 +414,7 @@ pub enum CampaignEvent {
     },
     /// Project event: a human faction lost by its victory conditions (the exe's campaign event +0x138,
     /// posted by the victory check `0x0096CD10`; its UI listener `0x00A134E0` shows the defeat popup on
-    /// that faction's machine). From [`super::CampaignModel::victory_check`].
+    /// that faction's machine). From `super::CampaignModel::victory_check`.
     CampaignLost {
         /// The faction that lost.
         faction: FactionId,
@@ -559,7 +559,7 @@ pub enum CampaignEvent {
 #[derive(Debug, Clone, PartialEq)]
 pub enum CampaignMessage {
     /// Type 11 `alliance_broken` (`0x009CA7B0`, CONFIRMED by disassembly 2026-10-17): the title is
-    /// "<first name> - <second name>" (faction +0x518). Posted by an alliance break (`0x00B13840`,
+    /// "`<first name>` - `<second name>`" (faction +0x518). Posted by an alliance break (`0x00B13840`,
     /// first = the former ally, second = the breaker) and by a cancelled military access
     /// (`0x00B67B20`, first = the faction losing the access, second = the one cancelling it).
     AllianceBroken {
@@ -586,7 +586,7 @@ pub enum CampaignMessage {
         granter: FactionId,
     },
     /// Type 0x112 `war_declared` (`0x009DAFE0`, CONFIRMED by disassembly 2026-10-20): the title is
-    /// "<declarer name>\n<target name>" (faction +0x518), the detail empty. A declaration between two
+    /// "`<declarer name>`\n`<target name>`" (faction +0x518), the detail empty. A declaration between two
     /// major powers (`0x00B268B0`) posts one to every listed faction that is neither side nor in its
     /// call lists, with no human test ([`super::CampaignModel::declare_war_rules`]).
     WarDeclared {
@@ -598,7 +598,7 @@ pub enum CampaignMessage {
     /// Type 0x14D `campmap_faction_joins_your_enemies` (`0x009DAE40`, the type table's entry
     /// `0x0145CA64`; CONFIRMED by disassembly 2026-10-20): the title is the joining faction's name
     /// (faction +0x518), the detail empty. Posted only by a war declared with its refresh flag
-    /// (`0x00B26700`), i.e. a deal's join-war item ([`super::CampaignModel::join_war_by_deal`]), to
+    /// (`0x00B26700`), i.e. a deal's join-war item (`super::CampaignModel::join_war_by_deal`), to
     /// the faction war is declared on, with no major-power or human test.
     FactionJoinsYourEnemies {
         /// The faction that joined the war (the title).
@@ -609,7 +609,7 @@ pub enum CampaignMessage {
     /// the detail empty, and it carries his position after the move (message +0x1C), which the message
     /// screen's filler (`0x00A08A80`) shows as its map position. Posted only by a region expulsion
     /// (`0x008D9DC0` at `0x008DA091`) to the army's faction (character +0x2A0), right after it moves
-    /// a land army that may not stay, with no human test ([`super::CampaignModel::expel_from_region`]).
+    /// a land army that may not stay, with no human test (`super::CampaignModel::expel_from_region`).
     YourArmyRetreatsRegion {
         /// The army's commander (the title).
         character: CharacterId,
@@ -620,7 +620,7 @@ pub enum CampaignMessage {
     /// 2026-11-10): the title is the character's name (`0x00A0FDA0`), the detail empty, and it
     /// carries his position (message +0x1C, `0x00A17D50`). Posted by a capture to the new owner about
     /// each hostile spy it executes inside the settlement (`0x00B44920`,
-    /// [`super::CampaignModel::take_settlement`]), with no human test.
+    /// `super::CampaignModel::take_settlement`), with no human test.
     SpyDetectedExecute {
         /// The executed character (dead once the message is read).
         character: CharacterId,

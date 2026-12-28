@@ -1,5 +1,5 @@
 //! The original's run-time polygon cutter (`analysis/campaign/PATHFINDING_PORTS.md` §9.1):
-//! obstacle shapes cut into the cells they cover, giving a [`polypath::Overlay`].
+//! obstacle shapes cut into the cells they cover, giving a `polypath::Overlay`.
 //!
 //! What it follows (CONFIRMED unless tagged):
 //! - an obstacle queues (outline, kind) shapes (`0x00B09030` / `0x00B69C20`): a character's zone as

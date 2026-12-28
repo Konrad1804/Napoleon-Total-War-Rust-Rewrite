@@ -88,7 +88,7 @@ pub struct SaveData {
 }
 
 /// The same body as [`SaveData`] with the model borrowed, for writing without cloning it (both
-/// serialise to identical text, so [`read_parts`] reads what [`write`] wrote from either).
+/// serialise to identical text, so [`read_parts`] reads what [`write()`] wrote from either).
 #[derive(Debug, Serialize)]
 pub struct SaveDataRef<'a> {
     /// See [`SaveData::human`].
@@ -528,7 +528,7 @@ fn finish_load(model: &mut CampaignModel) {
 }
 
 /// The [`CampaignModel::saved_state_hash`] a save of `model` has once loaded: the load's last steps
-/// ([`finish_load`]) recompute the GDP, growth and running records from the live factors, which can
+/// (`finish_load`) recompute the GDP, growth and running records from the live factors, which can
 /// differ from the live model's when a factor changed since its last refresh (an effect gained between
 /// two round starts). Clones the model: for the save's log line, not for a hot path.
 pub fn loaded_state_hash(model: &CampaignModel) -> u64 {

@@ -169,7 +169,7 @@ impl EffectKey {
     }
 
     /// A population class × religion key (exe type 7): both qualifiers joined, class first
-    /// ([`TYPE7_QUALIFIER_SEPARATOR`]), so keys that differ only in religion stay apart, as the exe's
+    /// (`TYPE7_QUALIFIER_SEPARATOR`), so keys that differ only in religion stay apart, as the exe's
     /// key (type, class, religion, id) keeps them.
     pub fn pop_class_religion(bonus: &str, class: &str, religion: &str) -> Self {
         Self { kind: BonusKind::PopClassReligion, bonus: bonus.to_string(), qualifier: format!("{class}{TYPE7_QUALIFIER_SEPARATOR}{religion}") }
@@ -959,7 +959,7 @@ fn merge_trait_sets(rules: &EffectRules, traits: &[super::details::CharacterTrai
     }
 }
 
-/// A region's trait set (region +0x1DC, its trait container's set: [`merge_trait_sets`] over
+/// A region's trait set (region +0x1DC, its trait container's set: `merge_trait_sets` over
 /// [`super::world::Region::traits`]); part of the region's effect set (`0x00A67530` merges it after the
 /// buildings' local set +0x188). Empty in vanilla, where no region has traits.
 pub fn region_trait_set(rules: &EffectRules, region: &super::world::Region) -> EffectSet {

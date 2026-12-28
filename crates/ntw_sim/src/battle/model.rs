@@ -40,7 +40,7 @@ pub const MELEE_CONTACT_RANGE: f32 = 10.0;
 pub const GENERAL_DIED_RECENTLY_TICKS: u32 = 600;
 
 /// PROVISIONAL fallback without a playable area: ticks a reinforcement unit takes to walk onto the
-/// field. With one, the exe's rule applies (`0x005857A0`, see [`Battle::reinforcements_step`]).
+/// field. With one, the exe's rule applies (`0x005857A0`, see `Battle::reinforcements_step`).
 /// 100 = 10 s.
 pub const REINFORCEMENT_WALK_ON_TICKS: u32 = 100;
 
@@ -119,7 +119,7 @@ pub struct LandUnit {
     /// Each man's own radius in metres: the soldier's `+0x58`, column 12 of the `battle_entities`
     /// record his unit builds its men from (unit `+0x60`, pushed at `0x0051C09B`; men 0.35). The
     /// soldier tests that read `+0x58` read this: the attacker-list contact (`0x0052EDB0`, both
-    /// soldiers' `+0x58` at `0x0052EE29` / `0x0052EE38`, CONFIRMED static; [`Battle::fill_attackers`])
+    /// soldiers' `+0x58` at `0x0052EE29` / `0x0052EE38`, CONFIRMED static; `Battle::fill_attackers`)
     /// and the in-area test (`0x005857A0`, `men_inside`). Unit stat input; 0 without entity data.
     /// Set with [`LandUnit::set_man_radius`], which also sets [`LandUnit::cover_radius`].
     pub man_radius: f32,
@@ -167,7 +167,7 @@ pub struct LandUnit {
     /// Ticks this unit has been in melee contact; back to 0 once it has been out of contact for
     /// `MELEE_EXCHANGE_INTERVAL_TICKS` (see [`LandUnit::charging_now`]).
     pub contact_ticks: u32,
-    /// The unit has left the battlefield (`+0xAA0` = 2, see [`Battle::leave_step`]): off the field for
+    /// The unit has left the battlefield (`+0xAA0` = 2, see `Battle::leave_step`): off the field for
     /// good, out of the fight, its men neither killed nor counted by anyone.
     pub left_field: bool,
     /// Ticks since this unit was last in melee contact.
@@ -175,7 +175,7 @@ pub struct LandUnit {
     /// In square (combatant `+0x54`).
     pub in_square: bool,
     /// The squad's attacker list (unit `+0xADC → +0x74C`), committed at each update of a unit with
-    /// men ([`Battle::fill_attackers`]); the morale reads it ([`Battle::morale_inputs`]).
+    /// men (`Battle::fill_attackers`); the morale reads it (`Battle::morale_inputs`).
     pub attackers: super::attackers::AttackerList,
     /// Blows this unit has resolved as attacker (statistics counter `unit+0xBF0`, W1 §12.9).
     pub blows_resolved: u32,
@@ -304,7 +304,7 @@ pub struct LandUnit {
     /// `0x005C2B80`, CONFIRMED): the hit test skips its soldiers (`0x00679B20`).
     pub invincible: bool,
     /// The formation's width in metres (formation `+0x24`; set from the unit's files and spacing).
-    /// 0 = unknown: [`LandUnit::fresh_width`] falls back to the files at
+    /// 0 = unknown: `LandUnit::fresh_width` falls back to the files at
     /// [`super::abilities::FILE_SPACING_M`].
     pub formation_width: f32,
     /// Metres between the formation's ranks (close order, `spacing_rank_close`). Its depth is this
@@ -326,7 +326,7 @@ pub struct LandUnit {
     /// The building the unit was ordered to garrison (`defend_building`), until it is inside.
     pub garrison_target: Option<usize>,
     /// The unit is against an enemy defence piece (its contact hits were dealt), see
-    /// [`Battle::defence_contact`].
+    /// `Battle::defence_contact`.
     pub defence_contact: bool,
     /// The casualty and kill log (`+0xC78` object, `0x005828A0`), see [`super::casualties`].
     pub casualty_log: super::casualties::CasualtyLog,

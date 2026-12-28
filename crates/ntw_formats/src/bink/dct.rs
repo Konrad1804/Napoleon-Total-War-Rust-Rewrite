@@ -89,7 +89,7 @@ impl Dct3 {
     }
 }
 
-/// Inverse real DFT on Ooura's packed layout (`a[2j]` = Re X[j], `a[2j+1]` = Im X[j],
+/// Inverse real DFT on Ooura's packed layout (`a[2j]` = Re X`j`, `a[2j+1]` = Im X`j`,
 /// `a[1]` = Re X[n/2]):
 /// `a[k] = (R0 + R(n/2) cos(pi k)) / 2 + sum_{0<j<n/2} R(j) cos(2 pi j k / n) + I(j) sin(2 pi j k / n)`.
 pub(crate) struct Irdft {

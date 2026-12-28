@@ -582,7 +582,7 @@ impl CampaignModel {
     /// Whether the AI may not shop at a position (CONFIRMED, `0x00A8B2D0`): a shroud is set
     /// ([`Self::set_ai_shopping_shroud`]) and it hides the position's cell (`0x00B11E70`, the test
     /// of [`Self::hides_map_label`]). The AI's ship repair asks it for the navy's position
-    /// ([`Self::ai_repair_navy`]), its building repair for the slot's ([`Self::ai_repairs`]).
+    /// ([`Self::ai_repair_navy`]), its building repair for the slot's (`Self::ai_repairs`).
     pub fn ai_shopping_hidden(&self, p: (crate::fixed::Fixed20, crate::fixed::Fixed20)) -> bool {
         self.world.ai_shopping_shroud.is_some_and(|f| self.hides_map_label(f, (p.0.to_f32(), p.1.to_f32())))
     }
@@ -785,7 +785,7 @@ impl CampaignModel {
     /// Re-evaluates a character's hidden flag (`0x009D3000` → `0x009D0FB0` → [`Self::stealthy`];
     /// `CharacterDetails::hidden`). The original runs it for every character when a campaign is
     /// created (`0x008B42F0`), at the character's turn start (`0x00A24EB0`), after a move or a
-    /// placement (`0x00A285E0` with argument 1, [`Self::set_down`]) and when his force's units change
+    /// placement (`0x00A285E0` with argument 1, `Self::set_down`) and when his force's units change
     /// (`0x008B4260`). Rebel characters are left as they are (INFERRED: rebel armies on hiding ground
     /// are not hidden in the vanilla saves).
     pub fn update_hidden(&mut self, c: CharacterId) {

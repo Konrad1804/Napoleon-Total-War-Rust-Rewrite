@@ -3,10 +3,10 @@
 //!
 //! The original keeps one `INTERNATIONAL_TRADE_ROUTE` per exporter and path (route saver
 //! `0x00AFD490`, CONFIRMED layout): `n` waypoints {region id, coord, network node from, node to,
-//! sea hop}, the commodity volumes (u32[8], +0x24) and the value parts. Each round `0x00B15B50`
+//! sea hop}, the commodity volumes (u32\[8\], +0x24) and the value parts. Each round `0x00B15B50`
 //! recomputes a route (CONFIRMED):
 //! - blockaded (`0x00B12050`) → value 0;
-//! - else commodity part `Σ volume[c] × price[c]` (prices: `CAMPAIGN_TRADE_MANAGER` u32[8] #4),
+//! - else commodity part `Σ volume[c] × price[c]` (prices: `CAMPAIGN_TRADE_MANAGER` u32\[8\] #4),
 //!   resource part (0 in every shipped file), GDP part ([`economy::trade_route_gdp_value`]) and
 //!   the accumulated value.
 //!
@@ -231,7 +231,7 @@ impl CampaignModel {
     /// - the partners are the factions in the campaign's faction list order ([`World::factions_in_turn_order`])
     ///   with a trade agreement (relationship `+0x788`) and a route from the exporter;
     /// - per commodity with supply: the (partner, demand) pairs are sorted by demand, largest first, with the
-    ///   exe's `std::sort` ([`crate::msvc_sort`]), and handed out from the end (smallest demand first). The
+    ///   exe's `std::sort` (`crate::msvc_sort`), and handed out from the end (smallest demand first). The
     ///   total starts at Σ max(demand, 1). While `k` partners are left and `k ≤ rest`, the next one gets
     ///   `max(1, (demand × rest) / total)` (32-bit product, unsigned division) and `rest` falls by it; with
     ///   fewer units left than partners it gets nothing. Either way the total then falls by its demand;

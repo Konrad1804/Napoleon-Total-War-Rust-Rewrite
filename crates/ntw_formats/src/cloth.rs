@@ -260,7 +260,7 @@ fn dist(a: [f32; 3], b: [f32; 3]) -> f32 {
 
 /// The pole bone's world matrix for a figure standing at the origin: `Weapon3` of
 /// `Animations\MEN/FLAG_BEARER/FLA_STAND/FLA_StandT.anim` at frame 0, column-major as
-/// [`crate::anim::world_matrices`] gives it. **No Bevy mirror here** -- these are the exe's own
+/// `crate::anim::world_matrices` gives it. **No Bevy mirror here** -- these are the exe's own
 /// numbers, so they can be checked against the probe line for line (see [`mirror_z`] for the
 /// mirror the renderer applies).
 ///

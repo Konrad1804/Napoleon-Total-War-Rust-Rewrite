@@ -221,7 +221,7 @@ impl CampaignModel {
     /// faction) and otherwise true while the force's commander (+0x74) is not in the middle of a
     /// move (his byte +0x1B7). That byte (CONFIRMED) is set when a move starts (`0x00A28B50`,
     /// character vtable +0x1C) and cleared only when the move finishes (`0x00A285E0`, vtable +0x20,
-    /// with argument 1, [`Self::set_down`]; the step mover `0x00972CA0` passes 0 or 2 between
+    /// with argument 1, `Self::set_down`; the step mover `0x00972CA0` passes 0 or 2 between
     /// steps and 1 at the path's end). The model's walks
     /// are whole (each one ends finished, CHARACTERS_FIDELITY.md §10), so between commands no
     /// commander is mid-move. Which candidates the panel lists and which of them may be hired are
@@ -283,7 +283,7 @@ impl CampaignModel {
     /// CONFIRMED): a General (`0x009FB660`) needs a free unit slot (the force's unit count below
     /// [`max_units`](Self::max_units)); an admiral (`0x009FB640` → `0x00A278D0`) needs a navy with a
     /// ship whose character is missing or not an admiral (agent record type +0x2C ≠ 1), the ship he
-    /// boards ([`hire_admiral`](Self::hire_admiral)). An army never has one for an admiral.
+    /// boards (`hire_admiral`). An army never has one for an admiral.
     pub fn has_commander_room(&self, force: ForceId, kind: PoolKind) -> bool {
         let Some(f) = self.world.forces.get(&force) else { return false };
         match kind {
@@ -347,7 +347,7 @@ impl CampaignModel {
     /// The exe's own gate is the unit's slot 16 (`0x009E0AF0`) and the concrete value for a
     /// promotable unit is UNKNOWN (the base class tables hold a return-0 stub at slot +0x40,
     /// CHARACTERS_FIDELITY.md §12), so this answers the model's own conditions -- the same ones
-    /// [`promote_unit`](Self::promote_unit) refuses on: the faction's turn, the faction's
+    /// `promote_unit` refuses on: the faction's turn, the faction's
     /// `promote_general_in_field` / `promote_admiral_at_sea` effect (INFERRED gate) and no
     /// General / admiral already in command (CONFIRMED).
     pub fn can_promote_unit(&self, force: ForceId, unit: usize) -> bool {
@@ -367,7 +367,7 @@ impl CampaignModel {
     }
 
     /// The treasury cost of promoting `unit` of `force` in the field: what
-    /// [`promote_unit`](Self::promote_unit) charges, so the interface can show it before the
+    /// `promote_unit` charges, so the interface can show it before the
     /// player commits (the unit row's `PromotionCost`, CONFIRMED read by `army.lua:825`'s
     /// `SelectedUnitsPromotionCost`).
     ///

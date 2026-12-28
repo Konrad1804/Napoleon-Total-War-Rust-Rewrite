@@ -163,7 +163,7 @@ pub type ConstructionStepRule = dyn Fn(&CampaignModel, &Region, &ConstructionIte
 /// Which of a faction's forces leaves a region next, and where it goes: given the model, the faction,
 /// the region and the forces this expulsion has handled so far (in order), the next force to move
 /// ([`ExpelledForce`]), or `None` when the expulsion is over. The model applies the move before it asks
-/// again ([`CampaignModel::expel_from_region`]: an army leaves its residence, a navy its port, a placed
+/// again (`CampaignModel::expel_from_region`: an army leaves its residence, a navy its port, a placed
 /// commander moves), so each force is placed on the map as the moves before it left it; a force named
 /// a second time ends the expulsion. Called at every change of a region's owner, for an accepted deal's
 /// region lists, at the end of a protectorate tie and at every loss of military access. The original's
@@ -203,7 +203,7 @@ pub type SiegeFall = dyn Fn(&CampaignModel, ForceId, RegionId) -> bool + Send + 
 /// The wall damage a besieging army does at its commander's turn start: given the model (it changes state: the
 /// settlement's fortification damage, [`super::SiegeState::fortifications`], and its walls' health), the army
 /// and the region it besieges, the events to report. Called once per besieging army at its commander's turn
-/// start, after its siege turn has started ([`CampaignModel::start_siege_turn`]). The original's is
+/// start, after its siege turn has started (`CampaignModel::start_siege_turn`). The original's is
 /// [`super::siege::siege_wall_damage`]. Its mod-state changes go to the [`ModWrites`].
 pub type SiegeWallDamage = dyn Fn(&mut CampaignModel, ForceId, RegionId, &mut ModWrites) -> Vec<CampaignEvent> + Send + Sync;
 /// Whether a besieging army can assault the settlement it besieges now: given the model, the army and the
@@ -224,19 +224,19 @@ pub type CharacterRank = dyn Fn(&CampaignModel, CharacterId, &BonusRead<'_>, boo
 /// An AI faction's choice after it takes a settlement by force: given the model (it may change state: the
 /// RNG), the capture preview (the region, the capturer and the options the screen would show) and the
 /// settlement's owner before the capture, loot, occupy or liberate; the model then applies the choice
-/// ([`CampaignModel::resolve_capture`]). The original's is [`super::capture_ai::capture_choice_original`].
+/// (`CampaignModel::resolve_capture`). The original's is [`super::capture_ai::capture_choice_original`].
 /// Its mod-state changes go to the [`ModWrites`].
 pub type CaptureAiChoice = dyn Fn(&mut CampaignModel, &CapturePreview, Option<FactionId>, &mut ModWrites) -> CaptureChoice + Send + Sync;
 /// What a navy does when its order onto a port of a faction it is at war with arrives: given the model, the
 /// navy, the port's region and its slot index, it docks there or blockades the port ([`PortArrival`]); the
-/// model then carries it out ([`CampaignModel::port_order`]). Asked once, when the order is given, so the
+/// model then carries it out (`CampaignModel::port_order`). Asked once, when the order is given, so the
 /// navy's route can end outside a port it will blockade. The original's is
 /// [`super::port_blockade::port_arrival`]. A query: it changes no state.
 pub type PortArrivalRule = dyn Fn(&CampaignModel, ForceId, RegionId, usize) -> PortArrival + Send + Sync;
 /// Whether a hidden character springs an ambush on an enemy that walked into his zone of control: given the
 /// model, the hidden character and the mover, true to fight; the model then stops the walk there and sets
-/// up the ambush battle ([`CampaignModel::spring_ambush`]). Asked at most once per walk for each hidden
-/// enemy whose zone the walk enters, in the walk's order ([`CampaignModel::ambush_on_walk`]); a no lets
+/// up the ambush battle (`CampaignModel::spring_ambush`). Asked at most once per walk for each hidden
+/// enemy whose zone the walk enters, in the walk's order (`CampaignModel::ambush_on_walk`); a no lets
 /// the walk go on. The original's is [`super::ambush::ambush_springs`]. A query: it changes no state.
 pub type AmbushSpring = dyn Fn(&CampaignModel, CharacterId, CharacterId) -> bool + Send + Sync;
 
@@ -276,7 +276,7 @@ pub type ResidenceEntry = dyn Fn(&CampaignModel, EntryRequest) -> bool + Send + 
 /// Whether a human faction has won or lost by its victory conditions ([`VictoryState`]): given the model
 /// (it changes state: the faction's [`World::victory_conditions`](super::World::victory_conditions) record)
 /// and the faction, the state; the events it posts (the conditions met or failed, the `campaign_won`
-/// message) go to the event list. The victory check ([`CampaignModel::victory_check`]) asks it for each
+/// message) go to the event list. The victory check (`CampaignModel::victory_check`) asks it for each
 /// human faction where an update ends, until the check is done. The original's is
 /// [`super::outcome::victory_state_original`]. Its mod-state changes go to the [`ModWrites`].
 pub type VictoryStateRule = dyn Fn(&mut CampaignModel, FactionId, &mut Vec<CampaignEvent>, &mut ModWrites) -> VictoryState + Send + Sync;

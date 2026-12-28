@@ -167,7 +167,7 @@ pub struct FatigueInputs {
 /// **by row position**, `if (experience < count) rows[experience]`, else 0.
 ///
 /// `rows` is column 6 (`+0x20`) of `unit_stats_land_experience_bonuses` in file order (rank 0..9;
-/// [`ntw_data::GameDatabase::experience_fatigue_bonuses`] builds it). The exe's else branch leaves
+/// `ntw_data::GameDatabase::experience_fatigue_bonuses` builds it). The exe's else branch leaves
 /// the row pointer null and then reads `+0x20` off it (a latent null deref it never hits, because
 /// the byte is a 0..9 level and the table ships 10 rows); we return 0 instead.
 pub fn experience_bonuses(rows: &[i32], experience: u8) -> i32 {

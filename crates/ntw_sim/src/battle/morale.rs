@@ -1105,7 +1105,7 @@ fn add_nonzero(c: &mut MoraleComponent, id: i32, value: i32) {
 /// Per attacker: a flank attacker sets the flank flag and a rear attacker the rear flag. An attacker
 /// not yet in [`MoraleComponent::attackers_seen`] (insert-unique `0x0054ED20`) adds
 /// [`effect_id::NEW_ATTACKER`] with the `was_attacked_in_*` value of its direction, doubled when
-/// it is charging, plus [`new_attacker_adjust`] (skipped at 0), and sets the suppress flag. An
+/// it is charging, plus `new_attacker_adjust` (skipped at 0), and sets the suppress flag. An
 /// attacker already seen sets the fighting-cavalry flag when it rides, this unit does not
 /// (a dismounted cavalry unit counts as on foot) and this unit is not in a square.
 pub fn modifiers(c: &mut MoraleComponent, kv: &KvMorale, i: &MoraleInputs) {

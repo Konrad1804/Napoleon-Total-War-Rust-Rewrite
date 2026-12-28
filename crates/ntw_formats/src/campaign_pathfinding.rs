@@ -85,7 +85,7 @@ impl Boundary {
 /// One item of `grid_cells[]`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GridCellRecord {
-    /// u8[8]: UNKNOWN per-cell bytes (values 0..32 and 255).
+    /// u8\[8\]: UNKNOWN per-cell bytes (values 0..32 and 255).
     pub header: [u8; 8],
     /// `boundaries[]`: the cell's boundary list (empty for a compact run).
     pub boundaries: Vec<Boundary>,

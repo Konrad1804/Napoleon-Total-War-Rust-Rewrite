@@ -115,8 +115,8 @@ pub struct CapturePreview {
     /// `0x0096CE7C` on the report on top of the pending-action stack when a human has won; cleared by
     /// `CCQ_CONTINUE_GAME_SELECTED` `0x00932B40`; read only by the report's step `0x008F8D00` at
     /// `0x008F8D32`, which leaves a held report waiting unless the scripts' looting switch +0x114 is
-    /// set). While set the choice is not offered ([`CampaignModel::victory_check`],
-    /// [`CampaignModel::continue_game_selected`]). The exe's save does not keep the pending-action
+    /// set). While set the choice is not offered (`CampaignModel::victory_check`,
+    /// `CampaignModel::continue_game_selected`). The exe's save does not keep the pending-action
     /// stack; an own save from before the field reads false.
     #[cfg_attr(feature = "serde", serde(default))]
     pub held: bool,
@@ -390,7 +390,7 @@ impl CampaignModel {
     /// A capture by force without the battle: `faction` takes the settlement as after a won assault or an
     /// undefended settlement (`settle_capture`: a human's choice waits in [`CampaignModel::pending_capture`]).
     /// For harnesses and tests that stage a capture; the game's own path goes through the battle or
-    /// `AttackSettlement`. Ends the update as a command does ([`CampaignModel::end_update`]).
+    /// `AttackSettlement`. Ends the update as a command does (`CampaignModel::end_update`).
     pub fn capture_by_force(&mut self, region: RegionId, faction: FactionId, by: Option<ForceId>) -> Vec<CampaignEvent> {
         let mut events = Vec::new();
         self.settle_capture(region, faction, by, false, &mut events);
@@ -576,7 +576,7 @@ impl CampaignModel {
     /// and returns how many it converted. Such saves (our own format before version 4, and our ESF writer
     /// before it wrote item types 2 and 3) stored a repair as a build of the standing building's own level,
     /// and the building kept the health it had when the repair was queued (the step left it alone). So the
-    /// length and step are those [`Self::queue_repair`] gives from that health, and the health gets the
+    /// length and step are those `Self::queue_repair` gives from that health, and the health gets the
     /// steps already run (`0x00B78490`). An original save never holds a build of the standing level (an
     /// upgrade names the next level), so this changes nothing in one. Needs the rules (the level's turns):
     /// run it after they are attached.
@@ -608,7 +608,7 @@ impl CampaignModel {
     /// Whether the building in `slot` can be demolished now: not the road, held by the owner, and a building
     /// standing (`0x00B16540`, CONFIRMED; the panel's `CanDemolishBuilding` `0x009B7920` tests the same: slot
     /// resolve `0x009BB6E0` shared with cancel/repair, not the `settlement_road` slot, `0x00A91FC0`). An item
-    /// queued in the slot does not block it: the demolition cancels it ([`Self::demolish_building`]).
+    /// queued in the slot does not block it: the demolition cancels it (`Self::demolish_building`).
     pub fn can_demolish(&self, region: RegionId, slot: SlotRef) -> bool {
         if slot == SlotRef::Road {
             return false;
@@ -621,7 +621,7 @@ impl CampaignModel {
     /// Command `DemolishBuilding` (exe `DemolishBuilding` `0x009E2380` → `0x009B9590` → queue id
     /// `0x84`; fort `DemolishFort` `0x009E23D0` → `0x009BA250` → queue id `0x89`; both CONFIRMED):
     /// the handler (`QueueSlotDemolition` `0x00B286C0`, CONFIRMED) cancels any item queued in the slot, crediting
-    /// its stored cost back as [`CampaignCommand::CancelConstruction`] does, then, when the building can be
+    /// its stored cost back as `CampaignCommand::CancelConstruction` does, then, when the building can be
     /// demolished (`0x00B16540`), queues a demolition: a one-turn item that costs nothing
     /// ([`ConstructionKind::Demolish`], `0x00AE6ED0`, ESF type 3). It empties the slot at the round end
     /// ([`super::turn::construction_step`]). Fires no script event.

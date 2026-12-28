@@ -413,7 +413,7 @@ pub struct VariantPartMeshHeader {
     pub unknown_04: u32,
     /// The observed vertex-record format.
     pub vertex_format: VariantVertexFormat,
-    /// Number of 100-byte attachment records ([u16;16] name, 16 f32, u32).
+    /// Number of 100-byte attachment records (\[u16;16\] name, 16 f32, u32).
     pub attachment_count: u32,
     /// Number of LOD blocks.
     pub lod_count: u32,

@@ -629,7 +629,7 @@ impl EquipmentThemes {
         self.themes.get(&key.to_ascii_lowercase())
     }
 
-    /// Items of an equipment set (e.g. `euro_musket` -> [`euro_musket`]).
+    /// Items of an equipment set (e.g. `euro_musket` -> `euro_musket`).
     pub fn items(&self, set: &str) -> &[String] {
         self.items_by_set.get(&set.to_ascii_lowercase()).map_or(&[], Vec::as_slice)
     }
