@@ -237,7 +237,7 @@ impl AudioDecoder {
     }
 }
 
-/// A 29-bit float: 5-bit power, 23-bit mantissa, sign. Value = mantissa * POW`power`, where
+/// A 29-bit float: 5-bit power, 23-bit mantissa, sign. Value = mantissa * POW\[power\], where
 /// `POW[p]` = 2^(p - 23) for p <= 23; the original's table holds NaN, 0 and tiny denormals
 /// for 24..31 (CONFIRMED, DLL data; never used by the shipped files).
 fn read_float(br: &mut BitReader) -> f32 {

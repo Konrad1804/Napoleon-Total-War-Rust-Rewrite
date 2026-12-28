@@ -2354,7 +2354,7 @@ pub enum SlotRef {
 /// - `army_fort_Tooltip_12006e` = "Build fort || Building a fort requires a general and you must be
 ///   within your own region. || ...";
 /// - `campaign_map_tooltips_advice_line_armynon_player_fort` = "Forts allow armies to remain
-///   protected while outside of their cities. If the fort is already occupie`d` ...";
+///   protected while outside of their cities. If the fort is already occupie\[d\] ...";
 /// - `campaign_map_tooltips_tooltip_line_armyplayer_fort` = "Right click to enter fort", and
 ///   `..._rakeplayer_fort` the same, `..._army_can_ambushnon_player_fort` = "Right click to take
 ///   fort".

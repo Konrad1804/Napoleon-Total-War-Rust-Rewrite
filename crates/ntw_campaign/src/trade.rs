@@ -1,7 +1,7 @@
 //! The saved international trade routes and their accumulated value (SAVE_COMPAT.md §12).
 //!
 //! `CAMPAIGN_TRADE_MANAGER/INTERNATIONAL_TRADE_ROUTES[]` = {utf16 exporter key,
-//! `FACTION_INTERNATIONAL_TRADE_ROUTES_ARRAY` of `INTERNATIONAL_TRADE_ROUTE` v3}. A route record is
+//! \[FACTION_INTERNATIONAL_TRADE_ROUTES_ARRAY\] of `INTERNATIONAL_TRADE_ROUTE` v3}. A route record is
 //! written by `0x00AFD490` (CONFIRMED field order): u32 `n` (+0xC) and `n` waypoints {i32 region
 //! id, coord, u32, u32, bool}, bool (+0x14, the capital port flag: `TradePath::capital_port`), u32[] (+0x24), seven u32 (+0x28 .. +0x40), u32[],
 //! u32 count with its items (the commerce-raid list +0x58..+0x64: per entry i32 amount, u32 raiding
@@ -280,7 +280,7 @@ pub fn stored_parts(esf: &EsfFile) -> Vec<(FactionId, RegionId, [u32; 6], Vec<u3
 pub const PRICES: usize = 4;
 
 /// Each faction's domestic routes (`DOMESTIC_TRADE_ROUTES[]` = {utf16 faction key,
-/// `FACTION_DOMESTIC_TRADE_ROUTES_ARRAY` of {`DOMESTIC_TRADE_ROUTE` v1, u32}}). A route record is
+/// \[FACTION_DOMESTIC_TRADE_ROUTES_ARRAY\] of {`DOMESTIC_TRADE_ROUTE` v1, u32}}). A route record is
 /// bool, utf16, coord2d, u32 `n`, `n` waypoints {i32 region id (0 at a trade node), coord, u32
 /// from, u32 to, bool sea}, bool, u32\[8\] volumes, u32, i32 (layout read from the files; the
 /// volumes add up to what the faction's international routes carry, e.g. Britain in eur).

@@ -2179,8 +2179,8 @@ fn manager(r: &mut EsfRecord, slot: RecruitmentManager) -> Option<&mut EsfRecord
     array_mut(manager_record(r, slot)?, "REGION_RECRUITMENT_ITEM_ARRAY")
 }
 
-/// `BUILDING_MANAGER` v1 = {bool has building, `BUILDING`, bool has construction,
-/// `BUILDING_CONSTRUCTION_ITEM`} (CONFIRMED in the user's saves).
+/// `BUILDING_MANAGER` v1 = {bool has building, \[BUILDING\], bool has construction,
+/// \[BUILDING_CONSTRUCTION_ITEM\]} (CONFIRMED in the user's saves).
 fn write_building_manager(
     slot: &mut EsfRecord,
     building: Option<&BuildingRef>,
