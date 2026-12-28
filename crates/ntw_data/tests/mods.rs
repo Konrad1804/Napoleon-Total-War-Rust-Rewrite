@@ -145,7 +145,8 @@ fn synthetic_mod_overrides_row_and_string() {
     assert!(report.warnings.is_empty(), "{:?}", report.warnings);
     let mut warnings = Vec::new();
     let t = load_table::<UnitRecord>(&vfs, &mut warnings).unwrap();
-    assert!(warnings.is_empty());
+    // These packs carry no `unit_class` / `unit_category`: each is one "not found" warning, and no row is dropped.
+    assert!(warnings.iter().all(|w| w.contains("is not found")), "{warnings:?}");
     assert_eq!(dev_name(&t, "unit_a"), "Full A", "whole-table replacement");
     assert_eq!(dev_name(&t, "unit_b"), "Full B", "equal priority: the first row stays");
     assert_eq!(t.len(), 2);
@@ -169,8 +170,10 @@ fn synthetic_mod_overrides_row_and_string() {
     let mut warnings = Vec::new();
     let t = load_table::<UnitRecord>(&vfs, &mut warnings).unwrap();
     assert_eq!(dev_name(&t, "unit_a"), "Full A");
-    assert_eq!(warnings.len(), 1, "{warnings:?}");
-    assert!(warnings[0].contains("broken"));
+    // The broken file is the one warning about units' own table; the two missing key tables add theirs.
+    let broken: Vec<&String> = warnings.iter().filter(|w| !w.contains("is not found")).collect();
+    assert_eq!(broken.len(), 1, "{warnings:?}");
+    assert!(broken[0].contains("broken"));
 }
 
 /// Every `load_table` read of `units` (the database, the frontend's army setup, tools) leaves out a
@@ -206,8 +209,10 @@ fn load_table_drops_units_naming_an_unknown_unit_resource() {
     let mut warnings = Vec::new();
     let t = load_table::<UnitRecord>(&vfs, &mut warnings).unwrap();
     assert_eq!(t.iter().map(|u| u.key.as_str()).collect::<Vec<_>>(), ["known", "none", "empty"]);
-    assert_eq!(warnings.len(), 1, "{warnings:?}");
-    assert!(warnings[0].contains("\"typo\"") && warnings[0].contains("\"hroses\""), "{warnings:?}");
+    // This pack has no `unit_class` / `unit_category` either: those two are "not found" warnings only.
+    let dropped: Vec<&String> = warnings.iter().filter(|w| w.contains("dropped")).collect();
+    assert_eq!(dropped.len(), 1, "{warnings:?}");
+    assert!(dropped[0].contains("\"typo\"") && dropped[0].contains("\"hroses\""), "{warnings:?}");
 
     // No `region_unit_resources`: a #14 cannot be checked, so the read fails (no row is kept unchecked).
     let bare = root.join("bare");
@@ -215,6 +220,71 @@ fn load_table_drops_units_naming_an_unknown_unit_resource() {
     std::fs::write(bare.join("data.pack"), pack(1, &[("db\\units_tables\\units", units_with(&rows))])).unwrap();
     let (vfs, _) = Vfs::open_with_mods(&bare, &script("", None)).unwrap();
     assert!(load_table::<UnitRecord>(&vfs, &mut Vec::new()).is_err());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Every `load_table` read of `units` also leaves out a row whose #3 (`unit_class`) or #2 (`category`)
+/// is not a key of its table (`0x00EDC000`), with one warning per row. A key the mod added to the table
+/// is kept. With a key table missing, nothing is checked against it, and that is one "not found" warning.
+#[test]
+fn load_table_drops_units_naming_an_unknown_class_or_category() {
+    let schema = UnitRecord::schema();
+    // `units` rows as (key, category, unit_class): #2 and #3 set per row.
+    let units_with = |rows: &[(&str, &str, &str)]| {
+        let names: Vec<(&str, &str)> = rows.iter().map(|(k, _, _)| (*k, *k)).collect();
+        let mut t = DbTable::read(&units(&names), &schema).unwrap();
+        for (row, (_, category, class)) in t.rows.iter_mut().zip(rows) {
+            row[2] = DbValue::Str((*category).into());
+            row[3] = DbValue::Str((*class).into());
+        }
+        t.to_bytes(&schema).unwrap()
+    };
+    // A key table: one row per key, the other columns empty.
+    let key_table = |schema: &Schema, keys: &[&str]| {
+        let rows = keys
+            .iter()
+            .map(|k| schema.fields.iter().enumerate().map(|(i, _)| DbValue::Str(if i == 0 { (*k).into() } else { String::new() })).collect())
+            .collect();
+        DbTable { version: 0, has_version_marker: false, flag: 1, rows }.to_bytes(schema).unwrap()
+    };
+    let classes = key_table(&ntw_data::UnitClassRecord::schema(), &["infantry_line", "mod_skirmish"]);
+    let categories = key_table(&ntw_data::UnitCategoryRecord::schema(), &["infantry", "mod_naval"]);
+    let rows = [
+        ("known", "infantry", "infantry_line"),
+        ("mod_own", "mod_naval", "mod_skirmish"),
+        ("bad_class", "infantry", "infantry_lin"),
+        ("bad_category", "infantr", "infantry_line"),
+    ];
+    let root = temp_dir("unit_class");
+    let data = root.join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(
+        data.join("data.pack"),
+        pack(1, &[
+            ("db\\units_tables\\units", units_with(&rows)),
+            ("db\\unit_class_tables\\unit_class", classes),
+            ("db\\unit_category_tables\\unit_category", categories),
+        ]),
+    )
+    .unwrap();
+    let (vfs, _) = Vfs::open_with_mods(&data, &script("", None)).unwrap();
+    let mut warnings = Vec::new();
+    let t = load_table::<UnitRecord>(&vfs, &mut warnings).unwrap();
+    assert_eq!(t.iter().map(|u| u.key.as_str()).collect::<Vec<_>>(), ["known", "mod_own"]);
+    assert_eq!(warnings.len(), 2, "{warnings:?}");
+    assert!(warnings[0].contains("\"bad_class\"") && warnings[0].contains("\"infantry_lin\""), "{warnings:?}");
+    assert!(warnings[1].contains("\"bad_category\"") && warnings[1].contains("\"infantr\""), "{warnings:?}");
+
+    // No `unit_class` / `unit_category` table: nothing is checked against it, one warning each, no row dropped.
+    let bare = root.join("bare");
+    std::fs::create_dir_all(&bare).unwrap();
+    std::fs::write(bare.join("data.pack"), pack(1, &[("db\\units_tables\\units", units_with(&rows))])).unwrap();
+    let (vfs, _) = Vfs::open_with_mods(&bare, &script("", None)).unwrap();
+    let mut warnings = Vec::new();
+    let t = load_table::<UnitRecord>(&vfs, &mut warnings).unwrap();
+    assert_eq!(t.len(), 4);
+    assert_eq!(warnings.len(), 2, "{warnings:?}");
+    assert!(warnings.iter().all(|w| w.contains("is not found")), "{warnings:?}");
     let _ = std::fs::remove_dir_all(&root);
 }
 

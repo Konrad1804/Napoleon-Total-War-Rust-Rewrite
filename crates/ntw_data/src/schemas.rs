@@ -24,7 +24,7 @@ use crate::record::db_record;
 db_record! {
     /// One row of `units` (exe reader 0x00E85B20, 25 columns, file v4).
     /// The general, campaign-side description of every land and naval unit.
-    pub struct UnitRecord in "units", key = key, checked_by = crate::database::drop_units_with_unknown_resource {
+    pub struct UnitRecord in "units", key = key, checked_by = crate::database::drop_units_with_unknown_keys {
         /// #0 @0x00 H: unit key (foreign key target for `unit_stats_land.key`).
         key: String,
         /// #1 @0x0C H: English development name, e.g. "German Fusiliers".
@@ -90,6 +90,27 @@ db_record! {
         ai_role: Option<String> => since 3,
         /// #24 @0xB0 {v>=4}: UNKNOWN flag.
         unknown_b0: bool => since 4,
+    }
+}
+
+db_record! {
+    /// One row of `unit_class` (exe reader 0xDD2620, two string columns; 45 vanilla rows). The units row
+    /// builder looks `units` #3 up here (`0x00EDC000`, [`drop_units_with_unknown_keys`]): a class that is not a key
+    /// drops its unit. A mod's own class is a key of the merged table, so it is kept.
+    pub struct UnitClassRecord in "unit_class", key = key {
+        /// #0 H: class key, e.g. `infantry_line`, `cavalry_heavy`.
+        key: String,
+        /// #1: not modelled; its name and use are UNKNOWN (the exe reads it, the row builder does not check it).
+        unknown_1: String,
+    }
+}
+
+db_record! {
+    /// One row of `unit_category` (exe reader 0xDD2220, one string column; 12 vanilla rows). The units row
+    /// builder looks `units` #2 up here (`0x00EDC000`, [`drop_units_with_unknown_keys`]).
+    pub struct UnitCategoryRecord in "unit_category", key = key {
+        /// #0 H: category key, e.g. `infantry`, `cavalry`, `naval_line_of_battle`.
+        key: String,
     }
 }
 
@@ -755,6 +776,9 @@ mod tests {
         );
         assert_eq!(layout::<Technology>(), "ss44s4444bbs4");
         assert_eq!(layout::<RegionRecord>(), "ss444s");
+        // The units key tables (`unit_class` 0xDD2620, `unit_category` 0xDD2220).
+        assert_eq!(layout::<UnitClassRecord>(), "ss");
+        assert_eq!(layout::<UnitCategoryRecord>(), "s");
     }
 }
 

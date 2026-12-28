@@ -293,14 +293,25 @@ fn load_optional<T: DbRecord>(vfs: &Loader) -> Result<Table<T>, DataError> {
     }
 }
 
-/// The units row builder's resource check (`0x00EDC000`, CONFIRMED), run by [`load_table`] as
-/// `units`' [`DbRecord::checked`], so every reader of `units` (the frontend's army setup, tools; the
-/// game database runs the same [`drop_units_naming_unknown`] against the `region_unit_resources` it
-/// already loaded) gets the same rows: a row whose #14 (`recruitment_scope`, builder +0x78) is not empty
-/// and not a `region_unit_resources` key is not built, so no building, script or start position can
-/// name it. Every vanilla #14 is a key (test `unit_resources_with_vanilla_data`), so only mod data loses
-/// rows; each dropped row is one load warning. `region_unit_resources` is read only when some row
-/// names a resource, and a missing or unreadable one fails the load like any required table.
+/// The units row builder's key checks (`0x00EDC000`, CONFIRMED), run by [`load_table`] as `units`'
+/// [`DbRecord::checked`], so every reader of `units` (the frontend's army setup, tools; the game
+/// database runs the same [`drop_units_naming_unknown`] against the tables it already loaded) gets the
+/// same rows. A row is not built when one of its keys is not in that key's table:
+/// * #14 (`recruitment_scope`, builder +0x78), when not empty, must be a `region_unit_resources` key;
+/// * #3 (`unit_class`) must be a `unit_class` key;
+/// * #2 (`category`) must be a `unit_category` key.
+///
+/// So no building, script or start position can name it. The tables are the merged ones, so a mod's
+/// own class or category, added to them, stays valid; the fixed lists in `ntw_sim::unit_kind` do not
+/// decide it. Every vanilla key is in its table (test `unit_resources_with_vanilla_data`), so only mod
+/// data loses rows; each dropped row is one load warning. `region_unit_resources` is read only when
+/// some row names a resource, and a missing or unreadable one fails the load like any required table.
+/// `unit_class` and `unit_category` are read always: a missing one is one load warning and nothing is
+/// checked against it ([`load_key_table`]); an unreadable one fails the load.
+///
+/// Not checked, left open: #1 (`dev_name`). The exe's name test is on the localisation text
+/// `units_on_screen_name_<key>` (`0x00EDC298`), not on `dev_name`, and what a missing text gives is
+/// UNKNOWN; a row whose text is null is not modelled (BACKLOG).
 ///
 /// INFERRED: the later rows are still built. The exe's row loop `0x00E9B700` reports a refused row
 /// (with the pack it came from) and goes on with the next, except at `0x00E9BD95`: when a name the
@@ -308,37 +319,66 @@ fn load_optional<T: DbRecord>(vfs: &Loader) -> Result<Table<T>, DataError> {
 /// in the database manager's bad-pack list (+0x6FC), it stops there and builds no later row. Both
 /// table constructors traced (`0x00E6DF60`, `0x00F24BB0`) leave that list empty and no writer of it
 /// is known, which would make the stop unreachable. Left to trace: a writer of a table's +0x38 list.
-pub(crate) fn drop_units_with_unknown_resource(
+pub(crate) fn drop_units_with_unknown_keys(
     units: Table<UnitRecord>,
     vfs: &Vfs,
     warnings: &mut Vec<String>,
 ) -> Result<Table<UnitRecord>, DataError> {
-    if !units.iter().any(|u| u.recruitment_scope.as_deref().is_some_and(|s| !s.is_empty())) {
-        return Ok(units);
-    }
-    let resources = load_table::<crate::campaign::RegionUnitResourceRecord>(vfs, warnings)?;
-    Ok(drop_units_naming_unknown(units, &resources, warnings))
+    let resources = if units.iter().any(|u| u.recruitment_scope.as_deref().is_some_and(|s| !s.is_empty())) {
+        Some(load_table::<crate::campaign::RegionUnitResourceRecord>(vfs, warnings)?)
+    } else {
+        None
+    };
+    let classes = load_key_table::<UnitClassRecord>(vfs, warnings)?;
+    let categories = load_key_table::<UnitCategoryRecord>(vfs, warnings)?;
+    let keys = UnitKeyTables { resources: resources.as_ref(), classes: classes.as_ref(), categories: categories.as_ref() };
+    Ok(drop_units_naming_unknown(units, &keys, warnings))
 }
 
-/// [`drop_units_with_unknown_resource`] against a loaded `region_unit_resources`.
-fn drop_units_naming_unknown(
-    units: Table<UnitRecord>,
-    resources: &Table<crate::campaign::RegionUnitResourceRecord>,
-    warnings: &mut Vec<String>,
-) -> Table<UnitRecord> {
-    fn unknown<'a>(u: &'a UnitRecord, resources: &Table<crate::campaign::RegionUnitResourceRecord>) -> Option<&'a str> {
-        u.recruitment_scope.as_deref().filter(|s| !s.is_empty() && resources.get(s).is_none())
+/// A table a units row's key is checked against (`unit_class`, `unit_category`): a missing one is one
+/// load warning and `None`, so nothing is checked against it; one that is present but does not read
+/// fails the load like any table.
+fn load_key_table<T: DbRecord>(vfs: &Vfs, warnings: &mut Vec<String>) -> Result<Option<Table<T>>, DataError> {
+    match load_table::<T>(vfs, warnings) {
+        Err(DataError::Pack(PackError::NotFound(path))) => {
+            warnings.push(format!("units: the {} table is not found ({path}); units are not checked against it", T::TABLE));
+            Ok(None)
+        }
+        other => other.map(Some),
     }
-    if !units.iter().any(|u| unknown(u, resources).is_some()) {
+}
+
+/// The tables a units row's keys are looked up in. `None`: not loaded, so that key is not checked.
+#[derive(Clone, Copy)]
+struct UnitKeyTables<'a> {
+    resources: Option<&'a Table<crate::campaign::RegionUnitResourceRecord>>,
+    classes: Option<&'a Table<UnitClassRecord>>,
+    categories: Option<&'a Table<UnitCategoryRecord>>,
+}
+
+/// [`drop_units_with_unknown_keys`] against loaded key tables. One warning per dropped row, naming the
+/// first key that is not in its table.
+fn drop_units_naming_unknown(units: Table<UnitRecord>, keys: &UnitKeyTables<'_>, warnings: &mut Vec<String>) -> Table<UnitRecord> {
+    fn unknown_key(u: &UnitRecord, keys: &UnitKeyTables<'_>) -> Option<String> {
+        let scope = u.recruitment_scope.as_deref().filter(|s| !s.is_empty());
+        if let Some(scope) = scope.filter(|s| keys.resources.is_some_and(|r| r.get(s).is_none())) {
+            return Some(format!("its unit resource (#14) {scope:?} is not a region_unit_resources key"));
+        }
+        if keys.classes.is_some_and(|c| c.get(&u.unit_class).is_none()) {
+            return Some(format!("its unit class (#3) {:?} is not a unit_class key", u.unit_class));
+        }
+        if keys.categories.is_some_and(|c| c.get(&u.category).is_none()) {
+            return Some(format!("its unit category (#2) {:?} is not a unit_category key", u.category));
+        }
+        None
+    }
+    if !units.iter().any(|u| unknown_key(u, keys).is_some()) {
         return units;
     }
     let mut kept = Vec::with_capacity(units.len());
     for u in units.iter() {
-        match unknown(u, resources) {
-            Some(scope) => warnings.push(format!(
-                "units: {:?} dropped: its unit resource (#14) {scope:?} is not a region_unit_resources key, as the original's loader drops it (0x00EDC000)",
-                u.key
-            )),
+        match unknown_key(u, keys) {
+            Some(why) => warnings.push(format!("units: {:?} dropped: {why}, as the original's row builder drops it (0x00EDC000)", u.key)),
             None => kept.push(u.clone()),
         }
     }
@@ -472,7 +512,7 @@ pub fn load_table<T: DbRecord>(vfs: &Vfs, warnings: &mut Vec<String>) -> Result<
 }
 
 /// [`load_table`] without the row check, for a caller that runs the check itself against tables it
-/// already holds: the game database checks `units` against its own `region_unit_resources`
+/// already holds: the game database checks `units` against its own key tables (`region_unit_resources`, `unit_class`, `unit_category`)
 /// ([`drop_units_naming_unknown`]), so that table is read, and a bad mod file of it reported, once.
 fn load_table_unchecked<T: DbRecord>(vfs: &Vfs, warnings: &mut Vec<String>) -> Result<Table<T>, DataError> {
     let (files, tables) = read_table_files(vfs, T::TABLE, warnings, Table::from_bytes)?;
@@ -626,11 +666,14 @@ impl GameDatabase {
         let gun_type_to_projectiles = load(vfs)?;
         let gun_shots = index_gun_shots(&gun_type_to_projectiles, &projectiles, &mut vfs.warnings.borrow_mut());
         let campaign = load_campaign(vfs)?;
-        // Without the units naming an unknown unit resource (`units`' `DbRecord::checked`, `0x00EDC000`),
-        // checked against the campaign's own `region_unit_resources` so that table is read once.
-        // Two statements: the warnings are borrowed once each.
+        // Without the units whose keys are unknown (`units`' `DbRecord::checked`, `0x00EDC000`), checked
+        // against the campaign's own `region_unit_resources` so that table is read once, and against
+        // `unit_class` / `unit_category`. Each statement borrows the warnings once.
         let units = load_table_unchecked::<UnitRecord>(vfs.vfs, &mut vfs.warnings.borrow_mut())?;
-        let units = drop_units_naming_unknown(units, &campaign.region_unit_resources, &mut vfs.warnings.borrow_mut());
+        let classes = load_key_table::<UnitClassRecord>(vfs.vfs, &mut vfs.warnings.borrow_mut())?;
+        let categories = load_key_table::<UnitCategoryRecord>(vfs.vfs, &mut vfs.warnings.borrow_mut())?;
+        let keys = UnitKeyTables { resources: Some(&campaign.region_unit_resources), classes: classes.as_ref(), categories: categories.as_ref() };
+        let units = drop_units_naming_unknown(units, &keys, &mut vfs.warnings.borrow_mut());
         // Only pictures depend on it.
         let unit_pictures = UnitPictures::load(vfs.vfs, &mut vfs.warnings.borrow_mut())?;
         // A category the original's compare chain does not know counts as artillery (`ntw_sim::unit_kind`):
@@ -1238,8 +1281,10 @@ mod tests {
             unit("typo_too", Some("camelz")),
         ]);
         let resources = Table::from_rows(0, vec![RegionUnitResourceRecord { key: "horses".into(), dev_name: "Horses".into() }]);
+        // The class and category tables are not loaded here: only #14 is checked.
+        let keys = UnitKeyTables { resources: Some(&resources), classes: None, categories: None };
         let mut warnings = Vec::new();
-        let kept = drop_units_naming_unknown(units, &resources, &mut warnings);
+        let kept = drop_units_naming_unknown(units, &keys, &mut warnings);
         assert_eq!(kept.iter().map(|u| u.key.as_str()).collect::<Vec<_>>(), ["known", "none", "empty"]);
         assert_eq!(kept.version(), 4);
         assert!(kept.get("typo").is_none() && kept.get("known").is_some());
@@ -1247,9 +1292,61 @@ mod tests {
         assert!(warnings[0].contains("\"typo\"") && warnings[0].contains("\"hroses\""), "{warnings:?}");
         // Nothing to drop: the table is returned as it is, with no warning.
         let mut none = Vec::new();
-        let same = drop_units_naming_unknown(kept.clone(), &resources, &mut none);
+        let same = drop_units_naming_unknown(kept.clone(), &keys, &mut none);
         assert!(none.is_empty());
         assert_eq!(same.len(), 3);
+    }
+
+    /// `0x00EDC000` on `units` #3 (`unit_class`) and #2 (`category`): a row whose class or category is
+    /// not a key of its table is left out with one warning; a mod's own key in the table is kept.
+    #[test]
+    fn a_unit_with_an_unknown_class_or_category_is_dropped_with_a_warning() {
+        let unit = |key: &str, category: &str, class: &str| UnitRecord {
+            key: key.into(),
+            category: category.into(),
+            unit_class: class.into(),
+            ..Default::default()
+        };
+        let classes = Table::from_rows(0, vec![
+            UnitClassRecord { key: "infantry_line".into(), unknown_1: String::new() },
+            UnitClassRecord { key: "mod_skirmish".into(), unknown_1: String::new() },
+        ]);
+        let categories = Table::from_rows(0, vec![
+            UnitCategoryRecord { key: "infantry".into() },
+            UnitCategoryRecord { key: "mod_naval".into() },
+        ]);
+        let units = Table::from_rows(4, vec![
+            unit("vanilla", "infantry", "infantry_line"),
+            unit("mod_own", "mod_naval", "mod_skirmish"),
+            unit("unknown_class", "infantry", "cavalry_hevy"),
+            unit("unknown_category", "cavalary", "infantry_line"),
+            unit("empty_class", "infantry", ""),
+            unit("empty_category", "", "infantry_line"),
+        ]);
+        let mut warnings = Vec::new();
+        let keys = UnitKeyTables { resources: None, classes: Some(&classes), categories: Some(&categories) };
+        let kept = drop_units_naming_unknown(units.clone(), &keys, &mut warnings);
+        assert_eq!(kept.iter().map(|u| u.key.as_str()).collect::<Vec<_>>(), ["vanilla", "mod_own"]);
+        assert_eq!(warnings.len(), 4, "{warnings:?}");
+        assert!(warnings[0].contains("\"unknown_class\"") && warnings[0].contains("\"cavalry_hevy\"") && warnings[0].contains("unit_class"), "{warnings:?}");
+        assert!(warnings[1].contains("\"unknown_category\"") && warnings[1].contains("\"cavalary\"") && warnings[1].contains("unit_category"), "{warnings:?}");
+        assert!(warnings[2].contains("\"empty_class\""), "an empty class is not a key: {warnings:?}");
+        assert!(warnings[3].contains("\"empty_category\""), "an empty category is not a key: {warnings:?}");
+
+        // An empty table is a table: every row's key is missing from it.
+        let no_classes = Table::<UnitClassRecord>::default();
+        let mut warnings = Vec::new();
+        let keys = UnitKeyTables { resources: None, classes: Some(&no_classes), categories: None };
+        let kept = drop_units_naming_unknown(units.clone(), &keys, &mut warnings);
+        assert!(kept.is_empty(), "{:?}", kept.iter().map(|u| &u.key).collect::<Vec<_>>());
+        assert_eq!(warnings.len(), 6, "{warnings:?}");
+
+        // A missing table (`None`) checks nothing: no row is dropped, no warning here (the loader warns once).
+        let mut warnings = Vec::new();
+        let keys = UnitKeyTables { resources: None, classes: None, categories: None };
+        let kept = drop_units_naming_unknown(units, &keys, &mut warnings);
+        assert_eq!(kept.len(), 6);
+        assert!(warnings.is_empty(), "{warnings:?}");
     }
 
     #[test]

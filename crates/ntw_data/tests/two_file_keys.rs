@@ -77,6 +77,9 @@ fn two_files<T: DbRecord>() {
     vfs.mount(PackFile::open(dir.join("mod.pack")).unwrap());
     let mut warnings = Vec::new();
     let table = load_table::<T>(&vfs, &mut warnings).unwrap_or_else(|e| panic!("{}: {e}", T::TABLE));
+    // `units` checks its class and category against two tables this pack does not carry: one warning
+    // each (the row builder's missing-table case), which is the expected result here.
+    warnings.retain(|w| !w.contains("units are not checked against it"));
     assert!(warnings.is_empty(), "{}: {warnings:?}", T::TABLE);
     assert_eq!(table.rows().len(), 2, "{}: the repeated row merges, the new key is added", T::TABLE);
     assert!(table.get(&key_a).is_some() && table.get(&key_b).is_some(), "{}", T::TABLE);
