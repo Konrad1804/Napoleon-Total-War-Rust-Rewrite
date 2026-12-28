@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 use ntw_data::campaign::CampaignVariable;
 use ntw_data::kv::KvTable;
 use ntw_data::{DbRecord, GameDatabase, UnitRecord, load_kv_table, load_table};
-use ntw_formats::db::{DbTable, DbValue, FieldType};
+use ntw_formats::db::{DbTable, DbValue, FieldType, Schema};
+use ntw_formats::db_folder::tables;
 use ntw_formats::loc::Localisation;
 use ntw_formats::pack::{LayerKind, ModOptions, PackFile, UserScriptSetting, Vfs};
 
@@ -575,5 +576,65 @@ fn scarce_recruits_changes_only_its_two_variables() {
     assert_eq!(read(None), owned(&vanilla), "{name}: nothing changes without the mod");
     let expected: Vec<(&str, f32)> = SCARCE_RECRUITS.iter().copied().chain([("untouched_key", 2.0)]).collect();
     assert_eq!(read(Some(&mods)), owned(&expected), "{name}: only its two variables change");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A `unit_movement_modifiers` table file: a ground-type name (`s`) and its four speed multipliers
+/// (`f`, in the order of `MovementClass::column`: foot artillery, horse artillery, mounted, infantry).
+fn movement_modifiers(rows: &[(&str, [f32; 4])]) -> Vec<u8> {
+    let rows = rows
+        .iter()
+        .map(|(name, speeds)| std::iter::once(DbValue::Str((*name).into())).chain(speeds.iter().map(|v| DbValue::F32(*v))).collect())
+        .collect();
+    let schema = Schema::from_codes("s,f,f,f,f").unwrap();
+    DbTable { version: 0, has_version_marker: false, flag: 1, rows }.to_bytes(&schema).unwrap()
+}
+
+/// The `heavy_ground` example mod's row (`unit_movement_modifiers`): on `scree` every class moves at
+/// 0.5 (foot artillery), 0.4 (horse artillery), 0.4 (mounted) and 0.6 (infantry) of its speed.
+/// Written by `WRITE_EXAMPLE_MODS=1`, like [`EXAMPLE_MODS`].
+const HEAVY_GROUND: &[(&str, [f32; 4])] = &[("scree", [0.5, 0.4, 0.4, 0.6])];
+
+/// `heavy_ground` alone in a mods folder over made-up vanilla speeds: the `scree` row changes, the
+/// other ground types stay, and without it nothing changes.
+#[test]
+fn heavy_ground_slows_only_its_ground_type() {
+    let (name, table) = ("heavy_ground", "unit_movement_modifiers");
+    let file = Path::new("db").join(format!("{table}_tables")).join(format!("!{name}"));
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../example_mods").join(name).join(&file);
+    if std::env::var_os("WRITE_EXAMPLE_MODS").is_some() {
+        std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+        std::fs::write(&source, movement_modifiers(HEAVY_GROUND)).unwrap();
+    }
+    let bytes = std::fs::read(&source).unwrap_or_else(|e| panic!("{}: {e}", source.display()));
+    assert_eq!(bytes, movement_modifiers(HEAVY_GROUND), "{name}: the committed file differs from HEAVY_GROUND");
+
+    let vanilla: &[(&str, [f32; 4])] = &[("field_ploughed", [1.0; 4]), ("scree", [0.8; 4]), ("road", [1.2; 4])];
+    let root = temp_dir(name);
+    let data = root.join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let path = format!("db\\{table}_tables\\{table}");
+    std::fs::write(data.join("data.pack"), pack(1, &[(&path, movement_modifiers(vanilla))])).unwrap();
+    let mods = root.join("mods");
+    let installed = mods.join(name).join(&file);
+    std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
+    std::fs::write(installed, bytes).unwrap();
+
+    let read = |mods_dir: Option<&Path>| {
+        let (vfs, report) = Vfs::open_with_mods(&data, &script("", mods_dir)).unwrap();
+        let mut warnings = report.warnings;
+        let rows = tables::UNIT_MOVEMENT_MODIFIERS.read_with(&vfs, &mut warnings).unwrap();
+        assert!(warnings.is_empty(), "{name}: {warnings:?}");
+        rows.iter()
+            .map(|r| {
+                let f = |i: usize| r[i].as_f32().unwrap();
+                (r[0].as_str().unwrap().to_owned(), [f(1), f(2), f(3), f(4)])
+            })
+            .collect::<Vec<_>>()
+    };
+    let owned = |rows: &[(&str, [f32; 4])]| rows.iter().map(|(k, v)| ((*k).to_owned(), *v)).collect::<Vec<_>>();
+    assert_eq!(read(None), owned(vanilla), "{name}: nothing changes without the mod");
+    let expected = [("field_ploughed", [1.0; 4]), ("scree", [0.5, 0.4, 0.4, 0.6]), ("road", [1.2; 4])];
+    assert_eq!(read(Some(&mods)), owned(&expected), "{name}: only the scree row changes");
     let _ = std::fs::remove_dir_all(&root);
 }

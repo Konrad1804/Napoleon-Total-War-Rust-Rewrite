@@ -10,6 +10,7 @@ at the same paths as in the game's packs. The numbers are our own.
 | `deadly_volleys` | two rows of `_kv_morale`: `ume_concerned_attacked_by_projectile`, `ume_concerned_attacked_by_artillery`, both more negative. Units shot at by muskets or guns lose more morale per volley, so they waver and break sooner |
 | `bigger_battles` | six rows of `_kv_rules`: `custom_battle_funds_land_0..2` and `custom_battle_funds_naval_0..2`, each about a quarter above the defaults in `ntw_sim`'s `limits.rs`. A custom battle starts with more money for each army or fleet size |
 | `scarce_recruits` | two rows of `campaign_variables` (its own `key, value` layout, not a `_kv` table): `recruitment_population_cost` and `minimum_population_after_recruitment`. Each recruit takes 500 people from a region, and a region must keep 2000 behind, so recruiting stops sooner in small regions |
+| `heavy_ground` | one row of `unit_movement_modifiers`, keyed by the ground type `scree`: four speed multipliers, 0.5 foot artillery, 0.4 horse artillery, 0.4 mounted, 0.6 infantry. Every class slows on scree, cavalry and horse artillery most |
 
 ## Try one
 
