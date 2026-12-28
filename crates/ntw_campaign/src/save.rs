@@ -1274,9 +1274,12 @@ fn write_faction(
             // REBEL_DATA block sits at #7: the ARMY writer 0x008FA810 writes it (0x008971C0, at
             // 0x008FAA09, when army +0x98 is set) before the navy u32 (+0xEC) and the bool (+0xE8),
             // CONFIRMED by decompile and orig_fr_may1811's rebel ARMYs; it must survive
-            // (`World::rebel_army_governments`).
+            // (`World::rebel_army_governments`). An optional siege record (+0x94) sits before it
+            // too, so the slot is found by `transport_link`'s rule, not by fixed indices.
             let navy = w.embarked.get(&force.id).map_or(0, |n| n.raw());
-            set(r, army_navy_slot(r), EsfNode::U32(navy));
+            if !army_navy_slot(r).is_some_and(|slot| set(r, slot, EsfNode::U32(navy))) {
+                log::warn!("save: army {} has no u32 navy link slot; its navy link is not written", force.id.raw());
+            }
         } else {
             // NAVY #4 = the army it carries, 0 = none (same source).
             let carried = w.embarked.iter().find(|(_, n)| **n == force.id).map_or(0, |(a, _)| a.raw());
@@ -1320,10 +1323,11 @@ fn new_force_item(force: &MilitaryForce, ix: &SourceIndex) -> Result<Vec<EsfNode
     Ok(item)
 }
 
-/// The `ARMY` child holding the carrying navy's id: #7, or #8 when the optional `REBEL_DATA` record
-/// sits at #7 (the loader's `transport_link` reads the same u32, the last but the final bool).
-fn army_navy_slot(r: &EsfRecord) -> usize {
-    if r.get(7).and_then(EsfNode::as_record).is_some_and(|x| x.name == "REBEL_DATA") { 8 } else { 7 }
+/// The `ARMY` child holding the carrying navy's id: #7, or later when optional records (`REBEL_DATA`,
+/// the siege record) sit before it. The loader's `transport_link` reads the same u32 (the last but
+/// the final bool), so both use [`crate::world::transport_link_slot`]; `None` when there is none.
+fn army_navy_slot(r: &EsfRecord) -> Option<usize> {
+    crate::world::transport_link_slot(r, false)
 }
 
 /// `FACTION` `EXPOSED_CHARACTERS` (items {i32 character id}, CONFIRMED layout in
@@ -3162,8 +3166,8 @@ mod tests {
             r
         };
         let (mut rebel, plain) = (army(true), army(false));
-        assert_eq!((army_navy_slot(&rebel), army_navy_slot(&plain)), (8, 7));
-        let slot = army_navy_slot(&rebel);
+        assert_eq!((army_navy_slot(&rebel), army_navy_slot(&plain)), (Some(8), Some(7)));
+        let slot = army_navy_slot(&rebel).expect("slot");
         assert!(set(&mut rebel, slot, EsfNode::U32(9)));
         assert_eq!(rebel.children.get(7).and_then(EsfNode::as_record).map(|x| x.name.as_str()), Some("REBEL_DATA"));
         assert_eq!(rebel.get(8).and_then(EsfNode::as_u32), Some(9));
@@ -3174,5 +3178,36 @@ mod tests {
         assert!(r.child("REBEL_DATA").is_none());
         assert_eq!(r.children.len(), 9);
         assert_eq!((r.get(4).cloned(), r.get(7).cloned()), (Some(EsfNode::I32(77)), Some(EsfNode::U32(0))));
+    }
+
+    /// A besieging army carries the optional siege record (+0x94) before its navy u32, with or without
+    /// `REBEL_DATA`: the navy lands in the u32 before the trailing bool each time, and the siege record
+    /// is kept. A stand-in record name (the test checks positions only). An army with no u32 there has
+    /// no slot, so the save logs it instead of writing it.
+    #[test]
+    fn a_besieging_armys_navy_skips_its_siege_record() {
+        let army = |rebel: bool, siege: bool| {
+            let mut r = EsfRecord::new("ARMY", 2);
+            r.children = vec![EsfNode::U32(0), EsfNode::U32(0), EsfNode::U32Array(vec![]), EsfNode::U32Array(vec![]), EsfNode::I32(5), EsfNode::U32(0), EsfNode::Bool(false)];
+            if rebel {
+                r.children.push(EsfNode::Record(Box::new(EsfRecord::new("REBEL_DATA", 4))));
+            }
+            if siege {
+                r.children.push(EsfNode::Record(Box::new(EsfRecord::new("SIEGE_STAND_IN", 1))));
+            }
+            r.children.extend([EsfNode::U32(0), EsfNode::Bool(false)]);
+            r
+        };
+        for (rebel, siege, want) in [(false, false, 7), (false, true, 8), (true, false, 8), (true, true, 9)] {
+            let mut r = army(rebel, siege);
+            assert_eq!(army_navy_slot(&r), Some(want), "rebel {rebel} siege {siege}");
+            assert!(set(&mut r, want, EsfNode::U32(9)));
+            assert_eq!(r.get(want).and_then(EsfNode::as_u32), Some(9));
+            assert_eq!(r.get(want + 1).and_then(EsfNode::as_bool), Some(false));
+            assert_eq!(r.children.iter().filter(|n| n.as_record().is_some_and(|x| x.name == "SIEGE_STAND_IN")).count(), usize::from(siege));
+        }
+        let mut bare = EsfRecord::new("ARMY", 2);
+        bare.children = vec![EsfNode::Bool(false)];
+        assert_eq!(army_navy_slot(&bare), None);
     }
 }
