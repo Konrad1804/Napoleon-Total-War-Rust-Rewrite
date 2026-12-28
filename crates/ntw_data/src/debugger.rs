@@ -3,7 +3,7 @@
 //!
 //! # Why this exists
 //!
-//! [`analysis/fidelity/debugger/0g_promotion_probe.cdb.txt`] is handed to the user to run
+//! `analysis/fidelity/debugger/0g_promotion_probe.cdb.txt` is handed to the user to run
 //! under `cdb`, unattended, possibly long after it was written. A breakpoint on the wrong
 //! address does not announce itself: `cdb` sets it happily, the game never hits it, and the
 //! log simply comes back missing a line. That failure mode already cost a round — the first
