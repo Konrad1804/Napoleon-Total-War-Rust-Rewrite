@@ -4,9 +4,11 @@
 
 use std::path::{Path, PathBuf};
 
+use ntw_data::campaign::CampaignVariable;
 use ntw_data::kv::KvTable;
 use ntw_data::{DbRecord, GameDatabase, UnitRecord, load_kv_table, load_rule_seams, load_table};
-use ntw_formats::db::{DbTable, DbValue, FieldType};
+use ntw_formats::db::{DbTable, DbValue, FieldType, Schema};
+use ntw_formats::db_folder::tables;
 use ntw_formats::loc::Localisation;
 use ntw_formats::pack::{LayerKind, ModOptions, PackFile, UserScriptSetting, Vfs};
 
@@ -478,7 +480,38 @@ type Rows = &'static [(&'static str, f32)];
 /// The example mods in the repo's `example_mods/` folder (its README says how to add one): the
 /// mod's folder name, its table, and the rows its table file holds. The values are our own.
 const EXAMPLE_MODS: &[(&str, &str, Rows)] =
-    &[("gentle_morale", "_kv_morale", &[("charge_bonus", 7.0), ("waver_base_timeout", 45.0)])];
+    &[
+        ("gentle_morale", "_kv_morale", &[("charge_bonus", 7.0), ("waver_base_timeout", 45.0)]),
+        (
+            "long_battles",
+            "_kv_fatigue",
+            &[
+                ("threshold_active", 200.0),
+                ("threshold_winded", 400.0),
+                ("threshold_tired", 600.0),
+                ("threshold_very_tired", 800.0),
+                ("threshold_exhausted", 1000.0),
+                ("threshold_max", 1200.0),
+            ],
+        ),
+        (
+            "deadly_volleys",
+            "_kv_morale",
+            &[("ume_concerned_attacked_by_projectile", -6.0), ("ume_concerned_attacked_by_artillery", -10.0)],
+        ),
+        (
+            "bigger_battles",
+            "_kv_rules",
+            &[
+                ("custom_battle_funds_land_0", 6250.0),
+                ("custom_battle_funds_land_1", 12500.0),
+                ("custom_battle_funds_land_2", 17500.0),
+                ("custom_battle_funds_naval_0", 6250.0),
+                ("custom_battle_funds_naval_1", 17500.0),
+                ("custom_battle_funds_naval_2", 30000.0),
+            ],
+        ),
+    ];
 
 /// A key-value table file (`_kv_morale` and friends): string key, float value.
 fn kv(rows: &[(&str, f32)]) -> Vec<u8> {
@@ -527,4 +560,114 @@ fn example_mods_change_only_their_rows() {
         assert_eq!(read(Some(&mods)), owned(&expected), "{name}: only its rows change");
         let _ = std::fs::remove_dir_all(&root);
     }
+}
+
+/// A `campaign_variables` table file: `key` (`s`) and `value` (`f`), the table's own layout. It is
+/// key-value like `kv` above, but its record is [`CampaignVariable`], so it needs its own writer.
+fn campaign_variables(rows: &[(&str, f32)]) -> Vec<u8> {
+    let rows = rows.iter().map(|(k, v)| vec![DbValue::Str((*k).into()), DbValue::F32(*v)]).collect();
+    DbTable { version: 0, has_version_marker: false, flag: 1, rows }.to_bytes(&CampaignVariable::schema()).unwrap()
+}
+
+/// The `scarce_recruits` example mod's rows (`campaign_variables`): a recruit takes 500 population
+/// and must leave 2000 behind. Written by `WRITE_EXAMPLE_MODS=1`, like [`EXAMPLE_MODS`].
+const SCARCE_RECRUITS: &[(&str, f32)] = &[("recruitment_population_cost", 500.0), ("minimum_population_after_recruitment", 2000.0)];
+
+/// `scarce_recruits` alone in a mods folder over made-up vanilla variables: its two rows change, the
+/// others stay, and without it nothing changes.
+#[test]
+fn scarce_recruits_changes_only_its_two_variables() {
+    let (name, table) = ("scarce_recruits", "campaign_variables");
+    let file = Path::new("db").join(format!("{table}_tables")).join(format!("!{name}"));
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../example_mods").join(name).join(&file);
+    if std::env::var_os("WRITE_EXAMPLE_MODS").is_some() {
+        std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+        std::fs::write(&source, campaign_variables(SCARCE_RECRUITS)).unwrap();
+    }
+    let bytes = std::fs::read(&source).unwrap_or_else(|e| panic!("{}: {e}", source.display()));
+    assert_eq!(bytes, campaign_variables(SCARCE_RECRUITS), "{name}: the committed file differs from SCARCE_RECRUITS");
+
+    let vanilla = [("recruitment_population_cost", 0.0), ("minimum_population_after_recruitment", 0.0), ("untouched_key", 2.0)];
+    let root = temp_dir(name);
+    let data = root.join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let path = format!("db\\{table}_tables\\{table}");
+    std::fs::write(data.join("data.pack"), pack(1, &[(&path, campaign_variables(&vanilla))])).unwrap();
+    let mods = root.join("mods");
+    let installed = mods.join(name).join(&file);
+    std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
+    std::fs::write(installed, bytes).unwrap();
+
+    let read = |mods_dir: Option<&Path>| {
+        let (vfs, report) = Vfs::open_with_mods(&data, &script("", mods_dir)).unwrap();
+        let mut warnings = report.warnings;
+        let t = load_table::<CampaignVariable>(&vfs, &mut warnings).unwrap();
+        assert!(warnings.is_empty(), "{name}: {warnings:?}");
+        t.iter().map(|v| (v.key.clone(), v.value)).collect::<Vec<_>>()
+    };
+    let owned = |rows: &[(&str, f32)]| rows.iter().map(|(k, v)| ((*k).to_owned(), *v)).collect::<Vec<_>>();
+    assert_eq!(read(None), owned(&vanilla), "{name}: nothing changes without the mod");
+    let expected: Vec<(&str, f32)> = SCARCE_RECRUITS.iter().copied().chain([("untouched_key", 2.0)]).collect();
+    assert_eq!(read(Some(&mods)), owned(&expected), "{name}: only its two variables change");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A `unit_movement_modifiers` table file: a ground-type name (`s`) and its four speed multipliers
+/// (`f`, in the order of `MovementClass::column`: foot artillery, horse artillery, mounted, infantry).
+fn movement_modifiers(rows: &[(&str, [f32; 4])]) -> Vec<u8> {
+    let rows = rows
+        .iter()
+        .map(|(name, speeds)| std::iter::once(DbValue::Str((*name).into())).chain(speeds.iter().map(|v| DbValue::F32(*v))).collect())
+        .collect();
+    let schema = Schema::from_codes("s,f,f,f,f").unwrap();
+    DbTable { version: 0, has_version_marker: false, flag: 1, rows }.to_bytes(&schema).unwrap()
+}
+
+/// The `heavy_ground` example mod's row (`unit_movement_modifiers`): on `scree` every class moves at
+/// 0.5 (foot artillery), 0.4 (horse artillery), 0.4 (mounted) and 0.6 (infantry) of its speed.
+/// Written by `WRITE_EXAMPLE_MODS=1`, like [`EXAMPLE_MODS`].
+const HEAVY_GROUND: &[(&str, [f32; 4])] = &[("scree", [0.5, 0.4, 0.4, 0.6])];
+
+/// `heavy_ground` alone in a mods folder over made-up vanilla speeds: the `scree` row changes, the
+/// other ground types stay, and without it nothing changes.
+#[test]
+fn heavy_ground_slows_only_its_ground_type() {
+    let (name, table) = ("heavy_ground", "unit_movement_modifiers");
+    let file = Path::new("db").join(format!("{table}_tables")).join(format!("!{name}"));
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../example_mods").join(name).join(&file);
+    if std::env::var_os("WRITE_EXAMPLE_MODS").is_some() {
+        std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+        std::fs::write(&source, movement_modifiers(HEAVY_GROUND)).unwrap();
+    }
+    let bytes = std::fs::read(&source).unwrap_or_else(|e| panic!("{}: {e}", source.display()));
+    assert_eq!(bytes, movement_modifiers(HEAVY_GROUND), "{name}: the committed file differs from HEAVY_GROUND");
+
+    let vanilla: &[(&str, [f32; 4])] = &[("field_ploughed", [1.0; 4]), ("scree", [0.8; 4]), ("road", [1.2; 4])];
+    let root = temp_dir(name);
+    let data = root.join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let path = format!("db\\{table}_tables\\{table}");
+    std::fs::write(data.join("data.pack"), pack(1, &[(&path, movement_modifiers(vanilla))])).unwrap();
+    let mods = root.join("mods");
+    let installed = mods.join(name).join(&file);
+    std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
+    std::fs::write(installed, bytes).unwrap();
+
+    let read = |mods_dir: Option<&Path>| {
+        let (vfs, report) = Vfs::open_with_mods(&data, &script("", mods_dir)).unwrap();
+        let mut warnings = report.warnings;
+        let rows = tables::UNIT_MOVEMENT_MODIFIERS.read_with(&vfs, &mut warnings).unwrap();
+        assert!(warnings.is_empty(), "{name}: {warnings:?}");
+        rows.iter()
+            .map(|r| {
+                let f = |i: usize| r[i].as_f32().unwrap();
+                (r[0].as_str().unwrap().to_owned(), [f(1), f(2), f(3), f(4)])
+            })
+            .collect::<Vec<_>>()
+    };
+    let owned = |rows: &[(&str, [f32; 4])]| rows.iter().map(|(k, v)| ((*k).to_owned(), *v)).collect::<Vec<_>>();
+    assert_eq!(read(None), owned(vanilla), "{name}: nothing changes without the mod");
+    let expected = [("field_ploughed", [1.0; 4]), ("scree", [0.5, 0.4, 0.4, 0.6]), ("road", [1.2; 4])];
+    assert_eq!(read(Some(&mods)), owned(&expected), "{name}: only the scree row changes");
+    let _ = std::fs::remove_dir_all(&root);
 }
