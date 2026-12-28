@@ -174,3 +174,20 @@ fn the_availability_tests_are_the_updates_own() {
     m.update_tech_availability(A);
     assert_eq!(m.tech_state(A, "admin_t"), Some(state::AVAILABLE));
 }
+
+/// `AddRegionToFaction` (`0x008AE270`) runs the availability writer (`0x008AE2D1` / `0x008AE2E3`), so a
+/// faction that gains a region opens the technologies its buildings now serve. Region 11 belongs to B
+/// and holds an `admin_1` building: A's technology stays closed until A gains the region.
+#[test]
+fn a_faction_that_gains_a_region_updates_its_availability() {
+    let mut m = tech_model();
+    m.world.faction_details.entry(A).or_default().technologies = vec![("admin_t".into(), state::UNAVAILABLE)];
+    m.world.regions.get_mut(&RegionId(11)).unwrap().slots[0].building = Some(BuildingRef { level_key: "admin_1".into(), health: 100 });
+    assert_eq!(m.tech_state(A, "admin_t"), Some(state::UNAVAILABLE));
+    assert!(m.transfer_region(RegionId(11), A, &mut Vec::new()));
+    assert_eq!(m.world.regions[&RegionId(11)].owner, A);
+    assert_eq!(m.tech_state(A, "admin_t"), Some(state::AVAILABLE), "the gained region's admin_1 opens admin_t");
+    // A loss never closes it again, and a same-owner transfer is no gain.
+    assert!(m.transfer_region(RegionId(11), B, &mut Vec::new()));
+    assert_eq!(m.tech_state(A, "admin_t"), Some(state::AVAILABLE));
+}

@@ -272,7 +272,7 @@ impl CampaignModel {
     /// `0x008DD450`, completion `0x008CDCB0`, load `0x008CB8F0`, `0x008CDD60` (after the regions'
     /// update), and through the thunk `0x008AE3B0` the faction turn start (`0x008F2B40`, not for the
     /// rebels: see `TurnStep::FactionReady`) and `AddRegionToFaction` (`0x008AE2D1`, `0x008AE2E3`).
-    /// Ours does not call it on a region gain yet (BACKLOG trace line).
+    /// Ours calls it on a region gain too (`change_region_owner`, after the region joins the new owner).
     /// The rule reproduces every stored state of the shipped start positions and the vanilla saves.
     ///
     /// ORIGINAL BUG: the exe checks only the single requirement (record +0x60) and the list +0x70,

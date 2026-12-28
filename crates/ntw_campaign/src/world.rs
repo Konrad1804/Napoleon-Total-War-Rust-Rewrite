@@ -1385,18 +1385,24 @@ pub(crate) fn link_recruitment_sources(world: &mut World, sources: BTreeMap<Regi
 /// No recovered original save holds an embarked army (all links 0), so the values come from the
 /// code only.
 fn transport_link(rec: &EsfRecord, is_navy: bool) -> Option<u32> {
-    let id = if is_navy {
-        let t = rec.children.iter().position(|n| n.as_record().is_some_and(|r| r.name == "THEATRE_TRANSITION_INFO"))?;
-        rec.children.get(t.checked_sub(1)?)?.as_u32()?
-    } else {
-        let mut it = rec.children.iter().rev();
-        let mut last = it.next()?;
-        if last.as_bool().is_some() {
-            last = it.next()?;
-        }
-        if let EsfNode::U32(v) = last { *v } else { return None }
-    };
+    let id = transport_link_slot(rec, is_navy).and_then(|i| rec.children.get(i)?.as_u32())?;
     (id != 0).then_some(id)
+}
+
+/// The child index of [`transport_link`]'s u32 in `rec`, the one rule both the loader and the save
+/// writer use (`save::army_navy_slot`). For an `ARMY` it is found from the end, so an optional record
+/// before it (`REBEL_DATA`, the siege record) moves it without changing the rule.
+pub(crate) fn transport_link_slot(rec: &EsfRecord, is_navy: bool) -> Option<usize> {
+    if is_navy {
+        let t = rec.children.iter().position(|n| n.as_record().is_some_and(|r| r.name == "THEATRE_TRANSITION_INFO"))?;
+        t.checked_sub(1)
+    } else {
+        let mut last = rec.children.len().checked_sub(1)?;
+        if rec.children[last].as_bool().is_some() {
+            last = last.checked_sub(1)?;
+        }
+        rec.children[last].as_u32().map(|_| last)
+    }
 }
 
 #[cfg(test)]

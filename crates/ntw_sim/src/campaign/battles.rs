@@ -916,6 +916,9 @@ impl CampaignModel {
         // It leaves the old owner's region list and joins the end of the new owner's (`0x008BA580`,
         // `0x008AE270`; `World::region_gains`).
         self.world.note_region_gain(region);
+        // The writer's availability pass runs inside `AddRegionToFaction` (`0x008AE2D1` / `0x008AE2E3`,
+        // through the thunk `0x008AE3B0`), so the new owner's buildings open their technologies now.
+        self.update_tech_availability(faction);
         // The region leaves every governorship and joins the new owner's first one, if it has one
         // (INFERRED; the governorship supplies the region's faction part, see `World::governing_faction`).
         for d in self.world.faction_details.values_mut() {
