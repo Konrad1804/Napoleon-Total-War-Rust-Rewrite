@@ -178,7 +178,7 @@ setting); **ours** = our own shortcut (remove or raise; no 1:1 reason to keep it
 | `ntw_sim/src/battle/morale.rs:133` `MAX_ACTIVE_EFFECTS = 43` | morale effect list (CONFIRMED exe check) | orig (engine detail, not content) | keep; becomes a `Vec` without the cap only if a mod adds morale effects |
 | `ntw_sim/src/battle/model.rs:87` `MELEE_MAX_LOCAL_PER_SIDE = 3` | soldiers per local melee encounter (APPROXIMATION) | ours | trace the exe rule (BATTLE_FIDELITY) |
 | `ntw_sim/src/campaign/family.rs` child slots and `child_ages` | 4 children per family member (ESF layout) | orig | **done**: `GameLimits::max_children`; extras in `Family::more_children`; the original's `.save` writer keeps 4 (warns) |
-| `ntw_sim/src/campaign/research.rs:61` `threads: [i32; 3]` | 3 research threads | orig | `Vec` keyed by research category (§1.4) |
+| `ntw_sim/src/campaign/research.rs:61` `threads: [i32; 3]` | 3 research threads | orig | not done: a thread is a named `building_chains` group with its own `research_points_<group>` bonus (a fixed exe list, §1.4), not a count; `_kv_rules` numbers cannot name one, so it needs the §1.4 data-driven categories first |
 
 ### 2.2 Render and engine caps (ours)
 
