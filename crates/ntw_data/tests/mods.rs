@@ -4,7 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
-use ntw_data::{DbRecord, GameDatabase, UnitRecord, load_rule_seams, load_table};
+use ntw_data::kv::KvTable;
+use ntw_data::{DbRecord, GameDatabase, UnitRecord, load_kv_table, load_rule_seams, load_table};
 use ntw_formats::db::{DbTable, DbValue, FieldType};
 use ntw_formats::loc::Localisation;
 use ntw_formats::pack::{LayerKind, ModOptions, PackFile, UserScriptSetting, Vfs};
@@ -470,4 +471,60 @@ fn rule_seam_rows_keep_every_file_in_order() {
     assert_eq!(rows, [("population.grow", "c"), ("population.grow", "a"), ("x.y", "b")]);
     assert!(warnings.is_empty(), "{warnings:?}");
     let _ = std::fs::remove_dir_all(&root);
+}
+
+type Rows = &'static [(&'static str, f32)];
+
+/// The example mods in the repo's `example_mods/` folder (its README says how to add one): the
+/// mod's folder name, its table, and the rows its table file holds. The values are our own.
+const EXAMPLE_MODS: &[(&str, &str, Rows)] =
+    &[("gentle_morale", "_kv_morale", &[("charge_bonus", 7.0), ("waver_base_timeout", 45.0)])];
+
+/// A key-value table file (`_kv_morale` and friends): string key, float value.
+fn kv(rows: &[(&str, f32)]) -> Vec<u8> {
+    let rows = rows.iter().map(|(k, v)| vec![DbValue::Str((*k).into()), DbValue::F32(*v)]).collect();
+    DbTable { version: 0, has_version_marker: false, flag: 1, rows }.to_bytes(&KvTable::schema()).unwrap()
+}
+
+/// Each example mod, alone in a mods folder (as `--mods` reads one) over made-up vanilla rows,
+/// changes exactly its own rows; without it nothing changes.
+/// `WRITE_EXAMPLE_MODS=1` rewrites the mods' table files from [`EXAMPLE_MODS`].
+#[test]
+fn example_mods_change_only_their_rows() {
+    let repo_mods = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../example_mods");
+    for &(name, table, rows) in EXAMPLE_MODS {
+        let file = Path::new("db").join(format!("{table}_tables")).join(format!("!{name}"));
+        let source = repo_mods.join(name).join(&file);
+        if std::env::var_os("WRITE_EXAMPLE_MODS").is_some() {
+            std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+            std::fs::write(&source, kv(rows)).unwrap();
+        }
+        let bytes = std::fs::read(&source).unwrap_or_else(|e| panic!("{}: {e}", source.display()));
+        assert_eq!(bytes, kv(rows), "{name}: the committed file differs from EXAMPLE_MODS");
+
+        // Made-up vanilla: the mod's keys plus one it does not touch.
+        let vanilla: Vec<(&str, f32)> = rows.iter().map(|(k, _)| (*k, 1.0)).chain([("untouched_key", 2.0)]).collect();
+        let root = temp_dir(name);
+        let data = root.join("data");
+        std::fs::create_dir_all(&data).unwrap();
+        let path = format!("db\\{table}_tables\\{table}");
+        std::fs::write(data.join("data.pack"), pack(1, &[(&path, kv(&vanilla))])).unwrap();
+        let mods = root.join("mods");
+        let installed = mods.join(name).join(&file);
+        std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
+        std::fs::write(installed, bytes).unwrap();
+
+        let read = |mods_dir: Option<&Path>| {
+            let (vfs, report) = Vfs::open_with_mods(&data, &script("", mods_dir)).unwrap();
+            let mut warnings = report.warnings;
+            let t = load_kv_table(&vfs, table, &mut warnings).unwrap();
+            assert!(warnings.is_empty(), "{name}: {warnings:?}");
+            t.entries().to_vec()
+        };
+        let owned = |rows: &[(&str, f32)]| rows.iter().map(|(k, v)| ((*k).to_owned(), *v)).collect::<Vec<_>>();
+        assert_eq!(read(None), owned(&vanilla), "{name}: nothing changes without the mod");
+        let expected: Vec<(&str, f32)> = rows.iter().copied().chain([("untouched_key", 2.0)]).collect();
+        assert_eq!(read(Some(&mods)), owned(&expected), "{name}: only its rows change");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
