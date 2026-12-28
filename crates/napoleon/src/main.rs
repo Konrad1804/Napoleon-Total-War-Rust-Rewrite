@@ -72,6 +72,8 @@ fn main() {
     }
     // Text language: `--language fr`, else our own setting, else the install's language.txt.
     config::apply_language_setting(&args);
+    // UI scale: `--ui-scale 1.5`, else the preferences line `ui_scale_factor`, else the original's.
+    config::apply_ui_scale_setting(&args);
     // Mods: `--no-mods`, `--mods <dir>`, `--user-script <file>`; `--list-mods` prints them and exits.
     if config::apply_mod_setting(&args) {
         return;
