@@ -129,7 +129,7 @@ pub enum CampaignCommand {
     },
     /// Move into a settlement: an own settlement is entered; an enemy one (at war) is besieged and,
     /// when the army can assault it now, assaulted (pending battle) or, undefended, taken; a rebel
-    /// exception occupies it at once (see [`CampaignModel::attack_settlement`](super::CampaignModel::attack_settlement)).
+    /// exception occupies it at once (see `CampaignModel::attack_settlement`).
     EnterSettlement {
         /// The force.
         force: ForceId,
@@ -148,7 +148,7 @@ pub enum CampaignCommand {
     /// Assault the settlement the army besieges (`CCQ_INITIATE_SIEGE_ASSAULT`, handler `0x009365D0`
     /// registered with its name by `0x00421B00`, CONFIRMED by decompile and disassembly): when it
     /// can assault now (`0x008B26C0`), the assault starts (`0x008E1A90`; see
-    /// [`CampaignModel::assault_command`](super::CampaignModel::assault_command)).
+    /// `CampaignModel::assault_command`).
     AssaultSettlement {
         /// The besieging army.
         force: ForceId,
@@ -236,7 +236,7 @@ pub enum CampaignCommand {
     },
     /// `CampaignUI.MoveIntoTarget` (`0x009EE150`, CONFIRMED): the agent action menu's `visit`,
     /// `embed`, `research` and `steal_research` order; a spy sent at a foreign target spies, anyone
-    /// else enters the settlement ([`CampaignModel::move_into_target`]).
+    /// else enters the settlement (`CampaignModel::move_into_target`).
     MoveIntoTarget {
         /// The agent (a character without a force).
         agent: CharacterId,
@@ -265,7 +265,7 @@ pub enum CampaignCommand {
     /// Promote a unit's commander in the field to General (army) or admiral (navy) (the unit
     /// vtables' slot +0x4C, `0x008E1C20` / `0x008E2260`; never reached in the original, whose gate is constant
     /// false; ours needs a mod-granted bonus, see `promote_unit`; the player's `PromoteUnits` /
-    /// `CCQ_PROMOTE_COMMANDER`; [`CampaignModel::promote_unit`](super::CampaignModel::promote_unit)).
+    /// `CCQ_PROMOTE_COMMANDER`; `CampaignModel::promote_unit`).
     PromoteUnit {
         /// The force.
         force: ForceId,
@@ -289,14 +289,14 @@ pub enum CampaignCommand {
         unit: usize,
     },
     /// End the blockade of the navy a character commands (`CCQ_CHARACTER_END_BLOCKADE`, handler `0x00932710`;
-    /// [`CampaignModel::end_blockade`](super::CampaignModel::end_blockade), [`super::port_blockade`]).
+    /// `CampaignModel::end_blockade`, [`super::port_blockade`]).
     EndBlockade {
         /// The blockading navy's commander.
         character: CharacterId,
     },
     /// End the siege of the army a character commands (`CCQ_CHARACTER_END_SIEGE`, handler `0x00932760`
     /// registered with its name by `0x00420080`, CONFIRMED by disassembly;
-    /// [`CampaignModel::end_siege_command`](super::CampaignModel::end_siege_command)).
+    /// `CampaignModel::end_siege_command`).
     EndSiege {
         /// The besieging army's commander.
         character: CharacterId,
@@ -816,9 +816,9 @@ impl CampaignModel {
     /// model is left as it was, except the path grid's stored view a rebel's force order sets first,
     /// the standing order a force order refused for its action points (or, but for an army's move,
     /// for its path) ends, and the siege or blockade a character's order ends when it starts
-    /// ([`Self::begin_order`]: the exe ends them in the order's execute, so they stay ended when the
+    /// (`Self::begin_order`: the exe ends them in the order's execute, so they stay ended when the
     /// execute then finds no path or no action points; an army's move without a path is refused
-    /// before that, [`Self::move_order`]).
+    /// before that, `Self::move_order`).
     pub fn apply(&mut self, cmd: CampaignCommand) -> Result<Vec<CampaignEvent>, CommandError> {
         if matches!(cmd, CampaignCommand::EndTurn) {
             self.check_end_turn()?;
@@ -1164,7 +1164,7 @@ impl CampaignModel {
 
     /// [`Self::plan_path`] towards a character or settlement standing at `to` (an attack, a merge,
     /// entering a settlement, an agent's action): the search also opens the regions of the owner of
-    /// the region there ([`Self::path_region_gate`]'s `target`).
+    /// the region there (`Self::path_region_gate`'s `target`).
     pub fn plan_path_to_target(&self, character: CharacterId, to: (Fixed20, Fixed20)) -> Option<PlannedMove> {
         self.plan_path_with(character, to, true)
     }
@@ -1847,7 +1847,7 @@ impl CampaignModel {
     /// disassembly): any force may go in while the settlement has no garrison (residence +0x18
     /// `0x00A64440`, the handle at +0xC0); with one, only a force whose commander's faction (force
     /// +0x74 → character +0x2A0) is the settlement's owner (residence +0x10 `0x00B2B7D0`). The garrison's
-    /// own faction is not checked (see [`Self::join_residence`]'s ORIGINAL BUG).
+    /// own faction is not checked (see `Self::join_residence`'s ORIGINAL BUG).
     pub fn army_may_enter(&self, force: ForceId, region: RegionId) -> bool {
         self.ask_entry(EntryRequest::Army { force, region })
     }
@@ -2669,24 +2669,24 @@ impl CampaignModel {
     /// and exe: the queue step `0x00B71FB0` spawns its finished items through the queue manager's
     /// vtable +0x20, `0x00B1E500` land / `0x00B1D7E0` naval; this is the last phase of each, the
     /// single-item spawn for land and naval items that do not march to a commander, see
-    /// [`Self::spawn_reinforcement`]):
+    /// `Self::spawn_reinforcement`):
     /// * land (`0x00B1E500` phase 3, `0x00B43A60`, CONFIRMED by disassembly): with no garrison, a new
     ///   army led by a new colonel attached to the unit, garrisoned in the settlement; into the
     ///   garrison army if it is the owner's and has room (up to `CampaignModel::max_units`; the
     ///   residence's room check `0x00B44ED0` → +0x78 `0x00B67DA0`, add +0x84 `0x00B4EA10`); otherwise
     ///   into the owner's army nearest full that has room within 5.0 map units of the settlement
-    ///   ([`Self::recruit_army_near`]); otherwise a new army outside the settlement (`0x008D25F0`).
+    ///   (`Self::recruit_army_near`); otherwise a new army outside the settlement (`0x008D25F0`).
     ///   ORIGINAL BUG: the exe's room check ignores the garrison's faction, so with another
     ///   faction's garrison inside (the rebels, out of the game or without a capital, which an owner
     ///   change does not expel) the owner's recruit joins that foreign army; ours treats it as no
     ///   room. The new army outside stands on the free spot nearest the settlement
-    ///   ([`Self::free_spot_near`], `0x00B39FE0` called at `0x00B1EB78`); with no free spot the exe
+    ///   (`Self::free_spot_near`, `0x00B39FE0` called at `0x00B1EB78`); with no free spot the exe
     ///   raises nothing and leaves the item queued (`0x00B43A60` sets the manager's no-spot flag,
     ///   the spawn loop stops at `0x00B1EAE6` and `0x00B71FB0` deletes only spawned items;
     ///   CONFIRMED by disassembly): ours returns `None` with nothing created, and the turn keeps the
     ///   item ([`Self::region_turn`](super::turn)). The queue step tests the same placement first
     ///   (`0x00B6A8D0` → `0x00B43A60`'s no-spot flag) and then holds the whole queue
-    ///   ([`Self::land_recruit_place`]), so in the turn a land spawn finds no place only when an earlier
+    ///   (`Self::land_recruit_place`), so in the turn a land spawn finds no place only when an earlier
     ///   spawn of the same pass used it up. `None` is not logged here: the callers report it (the turn's
     ///   hold in a turn where a land item counts down to zero into it, its spawn when the failing item
     ///   first waits, the transfer garrison once).

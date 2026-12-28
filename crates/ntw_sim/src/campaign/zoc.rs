@@ -219,7 +219,7 @@ fn zone_extent(map: &PolyMap, limit: f32) -> f32 {
 ///
 /// `near(o, reach)`: whether a shape reaching `reach` map units from obstacle `o` can touch what
 /// the caller reads; the others are left out (that changes nothing). A zone reaches
-/// [`zone_extent`], a core [`CORE_RADIUS`].
+/// `zone_extent`, a core [`CORE_RADIUS`].
 pub fn view_cuts(map: &PolyMap, others: &[Obstacle], near: impl Fn(&Obstacle, f32) -> bool) -> Vec<Cut> {
     let mut cut = Vec::new();
     for o in others {
@@ -245,7 +245,7 @@ pub fn view_cuts(map: &PolyMap, others: &[Obstacle], near: impl Fn(&Obstacle, f3
 /// faction; [`super::zones`] builds them, `CampaignModel::obstacles_seen_by`), the owner left out: the saved
 /// start-position zones are never empty, so the owner's own core does not stop its flood
 /// (CONFIRMED by data, `zoc_install.rs`). Obstacles too far away to touch the flood are skipped
-/// (that changes nothing, [`zone_extent`]). The result is the static polygons the flood reaches
+/// (that changes nothing, `zone_extent`). The result is the static polygons the flood reaches
 /// (a run-time piece counts as the polygon it was cut from), sorted.
 ///
 /// `gate`: the region flags of the commander's layer ([`reach_in`]): the zone does not flood into a

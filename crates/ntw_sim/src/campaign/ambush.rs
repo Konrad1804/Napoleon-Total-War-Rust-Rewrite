@@ -4,14 +4,14 @@
 //! **No stance.** Napoleon has no ambush stance (and no forced march): no stance command among the CCQ
 //! commands, no stance string, and the "can ambush" cursor and tooltip texts are only the UI's. An
 //! ambush is a force standing hidden ([`super::details::CharacterDetails::hidden`], the character's
-//! +0x4E0, set by the stealth test when it is set down, [`CampaignModel::set_down`]); the script query
+//! +0x4E0, set by the stealth test when it is set down, `CampaignModel::set_down`); the script query
 //! `CharacterEndedInAmbushPosition` (handler `0x0089C580`) returns that flag (CONFIRMED by decompile).
 //!
-//! **The spring** ([`CampaignModel::ambush_on_walk`]). After each step of a move
+//! **The spring** (`CampaignModel::ambush_on_walk`). After each step of a move
 //! (`CampaignCharacter::StepCampaignCharacterMove` `0x00972CA0`), the zone-entry step `0x00B6A270` looks
 //! for characters within 50 map units of the mover on both axes (`0x00BA6440`) whose +0x4E0 is set and
 //! whom the mover's faction does not know ([`super::agents::knows_character`], `0x008CE880`); if the
-//! mover stands in one's stored zone (`0x00B13690` on +0x1C8, [`CampaignModel::in_stored_zone`]) it
+//! mover stands in one's stored zone (`0x00B13690` on +0x1C8, `CampaignModel::in_stored_zone`) it
 //! hands him to `0x00959EA0`, which asks the encounter `0x00A15610` once per move for each such
 //! character: anyone already in the move tracker's +124 list of {character, byte} pairs is skipped,
 //! whatever happened when he was asked. The encounter (this: the
@@ -63,7 +63,7 @@ pub(crate) struct SprungAmbush {
 /// on `mover`, who walked into his zone (`0x00A15610`). A human faction's hidden force always does
 /// (faction +0x6E0 set; CONFIRMED by decompile). An AI faction's asks its campaign AI (`0x00A60F10` →
 /// the CAI's virtual +200 with the moving forces, then the per-character override list `0x009CB500`),
-/// which the model does not have yet ([`ai_springs`]). A query: it changes no state.
+/// which the model does not have yet (`ai_springs`). A query: it changes no state.
 pub fn ambush_springs(model: &CampaignModel, ambusher: CharacterId, mover: CharacterId) -> bool {
     let Some(faction) = model.world.characters.get(&ambusher).map(|c| c.faction) else { return false };
     model.is_human(faction) || ai_springs(model, ambusher, mover)

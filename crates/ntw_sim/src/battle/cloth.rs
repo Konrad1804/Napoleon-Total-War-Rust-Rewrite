@@ -68,7 +68,7 @@
 //! (`ntw_formats::cloth`) and this crate are both dependency leaves and neither may depend on
 //! the other, so the data crosses as arrays rather than as a type one of them owns. Both sides
 //! spell the same tuple type (`ntw_formats::cloth::ClothParts`) and the only conversion is the
-//! field copy inside [`ClothSpec::parts`](ntw_formats::cloth::ClothSpec::parts).
+//! field copy inside `ClothSpec::parts`.
 
 /// Standard gravity, m/s². The exe's cloth gravity is `gravity_coefficient * this`
 /// (INFERRED; the file carries the coefficient and nothing else).

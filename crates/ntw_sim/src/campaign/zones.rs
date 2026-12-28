@@ -13,24 +13,24 @@
 //!   [`CampaignModel::attach_terrain`], when the map is put into a loaded model, in that order.
 //!   Nothing else builds the store: a read never does.
 //! - **A character's own changes** (`0x00A285C0`, and `0x00A285E0` after a move): its move
-//!   ([`CampaignModel::rebuild_moved_zones`], with the armies it carries), a force's commander or
+//!   (`CampaignModel::rebuild_moved_zones`, with the armies it carries), a force's commander or
 //!   make-up changing (`0x008F9400`: the commander pick `0x008B8E50`, merges, transfers `0x008D47B0` /
 //!   `0x008D5F10`; a split or new force `0x008F04C0`; boarding joins `0x008F0F20` / `0x008F17D0`; a
 //!   commander's death `0x008DB3E0`), a promotion in the field (`0x008E1C20` / `0x008E2260`), a hire
-//!   (`0x00A164C0`) and a recruited general placed (`0x00B67670`): [`CampaignModel::rebuild_zone`]
-//!   and [`CampaignModel::rebuild_force_zones`].
+//!   (`0x00A164C0`) and a recruited general placed (`0x00B67670`): `CampaignModel::rebuild_zone`
+//!   and `CampaignModel::rebuild_force_zones`.
 //! - **Diplomacy** (`RefreshFactionPathGridObstacles` `0x00B795A0`: every live character of one
-//!   faction): [`CampaignModel::refresh_faction_zones`], called by each rule in the exe's order
+//!   faction): `CampaignModel::refresh_faction_zones`, called by each rule in the exe's order
 //!   (treaties and expulsion modules).
 //!
 //! Between those events a stored zone stays as it was flooded, wherever its character stands now:
 //! the exe keeps the flood's layer on the character (+0x1C8) until one of them. A walk floods only the
 //! mover (and the armies it carries): an army an enemy walks up to keeps the zone it had. An expelled
 //! army the rule places is moved and flooded at its new place; one it could not place (`to: None` in
-//! [`CampaignModel::expel_from_region`], `0x008D9DC0` finding no candidate) stands where it was with its
+//! `CampaignModel::expel_from_region`, `0x008D9DC0` finding no candidate) stands where it was with its
 //! old zone, until its faction is flooded again: the treaty expulsions refresh both factions inside the
 //! expel branch (`0x00B13A30`, `0x00B0CA20`, `0x00B0D0C0`, `0x00B29170`, `0x00B64B10`), the cancel
-//! `0x00B67BD0` ([`CampaignModel::expel_from_each_region_of`] alone) none (its command path `0x00B67B20`
+//! `0x00B67BD0` (`CampaignModel::expel_from_each_region_of` alone) none (its command path `0x00B67B20`
 //! refreshes the target afterwards, the war-abuse path `0x00B0DAF0` none).
 //!
 //! Not ported, none needed (`PATHFINDING.md` §8, CONFIRMED by disassembly): the script barriers'
@@ -40,7 +40,7 @@
 //! walks the moving characters' list (the move manager at campaign +0xF60, its list +0x24, node +8
 //! the character, whose movable base keeps a pointer to him at +0x20), the one `0x00973B90` steps
 //! every update (`0x00972CA0` per character). A walk of ours moves whole
-//! ([`CampaignModel::set_down`]), so none is ever lifted; `0x009CB4C0`, run by the force reader `0x00881120`
+//! (`CampaignModel::set_down`), so none is ever lifted; `0x009CB4C0`, run by the force reader `0x00881120`
 //! while a save is read, so it floods nothing (+0xFC7 is still set). `HireAdmiral`'s own flood
 //! (`0x00A16110` at `0x00A162CA`: the new commander at the fleet's place) is the one
 //! `rebuild_force_zones` makes there.
@@ -50,25 +50,25 @@
 //! `0x00B16BD0`, [`zoc::reach_in`]). The flags are set for the commander's own faction f before the
 //! flood (`0x00B06280` → `0x00B78A10`): a single region is open to f when f has a record and the
 //! region is no campaign region, or its owner is f or has no record, or the owner's record towards f
-//! lets f stand (`0x00B622E0`, [`region_open_to`]); a group of regions is open when
+//! lets f stand (`0x00B622E0`, `region_open_to`); a group of regions is open when
 //! every region of it is (an empty one always). A risen army (in a region's
 //! [`World::region_risen_armies`](super::world::World::region_risen_armies) list: army +0x98, its
 //! `REBEL_DATA`) gets only its home region's single slots instead (`0x00B078C0`); the load pass sets
 //! the same for every rebel character (`0x00B077B0`). So a zone stops at the border of a region its
 //! faction may not stand in, a rebel army's at the edge of the region it stands in and the one it rose
 //! in. An army's or fleet's path search runs behind the same flags (CONFIRMED by disassembly,
-//! [`CampaignModel::path_region_gate`]).
+//! `CampaignModel::path_region_gate`).
 //!
 //! A rebel commander's later floods, and every flood's view (`PATHFINDING.md` §8, CONFIRMED by
-//! disassembly; [`GridState`]): the grid keeps the faction view its layers were last set for (+0x3FC
+//! disassembly; `GridState`): the grid keeps the faction view its layers were last set for (+0x3FC
 //! the faction, +0x414 the mode) and the single-region field +0x400. A faction view is stored by
 //! `0x00B06210` with its store flag: per faction in the load pass, again by `0x00B0DF30` at the
 //! campaign start, and as the acting view (`0x008ED860` → `0x008A87D0`, the turn faction's) at the
 //! campaign start (`0x00873DF3`) and at each faction's turn start (`0x008F2620` at `0x008F28D3`,
-//! [`CampaignModel::store_acting_view`]). A rebel view (mode 2) is stored by `0x00B077B0` with +0x400 =
+//! `CampaignModel::store_acting_view`). A rebel view (mode 2) is stored by `0x00B077B0` with +0x400 =
 //! the region index its army rose in: per rebel commander in the load pass, and before each order a
 //! rebel character carries out (the campaign AI's order steps `0x00A645C0`, `0x00A65360`, ...;
-//! [`CampaignModel::store_rebel_view`]). Only the grid constructor (`0x00AE7350`, 0) and `0x00B077B0`
+//! `CampaignModel::store_rebel_view`). Only the grid constructor (`0x00AE7350`, 0) and `0x00B077B0`
 //! write +0x400, so it keeps the last rebel commander's region. `0x00B7BAF0` (flag 0) takes the view
 //! faction V from the commander during the load pass and from the stored view after it (campaign
 //! +0x39, set at `0x00873D4D`). V with a record, or any V while +0x400 is 0, gets the scope
@@ -77,9 +77,9 @@
 //! the load pass every flood, of any faction's commander, sees the obstacles with the turn faction's
 //! (or the acting rebel's) modes. `ReapplyPathGridFactionView` (`0x00B67490`) puts a stored view back
 //! on the layers after the diplomacy refreshes, which ours need not: each flood here takes its view
-//! from [`GridState`].
+//! from `GridState`.
 //!
-//! The acting view is a character's only in a revolution ([`CampaignModel::store_acting_view`],
+//! The acting view is a character's only in a revolution (`CampaignModel::store_acting_view`,
 //! CONFIRMED by disassembly), which ours does not model yet (PROVISIONAL there). PROVISIONAL (BACKLOG):
 //! the views the post-battle steps (`0x008F7880`) and `0x008C1140` store are not modelled.
 //!

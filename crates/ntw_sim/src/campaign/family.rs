@@ -248,12 +248,12 @@ fn member_year(rng: &mut CaRng, m: &mut FamilyMember, max_children: u32) {
 /// The yearly family pass (`0x008BC9C0`, run first in the year-end faction pass `0x008BC650` for a
 /// faction that is not the rebels (`0x008CEEF0`), has +0x824 clear (`0x008BC6D0`) and whose family
 /// +0x794 resolves). CONFIRMED order of the draws, all on the campaign RNG:
-/// 1. the leader ages; each present child ages and has his year ([`member_year`]); a child turning
+/// 1. the leader ages; each present child ages and has his year (`member_year`); a child turning
 ///    16 draws #4;
 /// 2. an unmarried leader (or one whose spouse is gone) marries when 25 + a 0..=10 draw is below
 ///    his age: the spouse is the other sex, aged the leader's age + (queen) / − (king) a 0..=4
 ///    draw; a married leader's spouse ages, and with fewer than four children a 0..=100 draw below
-///    [`fertility`] gives a child;
+///    `fertility` gives a child;
 /// 3. each filled relative ages and has his year;
 /// 4. death checks (the character death table, `0x009D5950`): the spouse, each present child, each
 ///    filled relative (the dead relative's slot is closed up);
@@ -555,7 +555,7 @@ impl CampaignModel {
     /// The spare ministers of a faction: its `minister` characters without a post, in id order.
     /// The government keeps five (`0x008BF280` tops the list up to 5 with new ministers); every
     /// faction of the vanilla saves has exactly 5 (CONFIRMED, 23 + 4 factions). "Without a post" is the
-    /// government's own record ([`Self::post_of`], `GovernmentPost::holder`), not `CharacterDetails::post`.
+    /// government's own record (`Self::post_of`, `GovernmentPost::holder`), not `CharacterDetails::post`.
     pub fn spare_ministers(&self, faction: FactionId) -> Vec<CharacterId> {
         self.world
             .characters
@@ -574,14 +574,14 @@ impl CampaignModel {
         Some((f, i))
     }
 
-    /// The post a character holds by the government's own record ([`Self::post_of`]).
+    /// The post a character holds by the government's own record (`Self::post_of`).
     pub fn held_post(&self, c: CharacterId) -> Option<&GovernmentPost> {
         let (f, i) = self.post_of(c)?;
         self.world.faction_details.get(&f)?.posts.get(i)
     }
 
     /// The post a character's own record names (`CharacterDetails::post`, the post id; 0 for none),
-    /// looked up in his faction's government. [`Self::seat`] keeps it equal to [`Self::held_post`];
+    /// looked up in his faction's government. `Self::seat` keeps it equal to [`Self::held_post`];
     /// the script conditions and the scripted-gain exclusion read this one.
     pub fn recorded_post(&self, c: CharacterId) -> Option<&GovernmentPost> {
         let w = &self.world;

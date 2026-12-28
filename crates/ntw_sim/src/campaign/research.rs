@@ -368,7 +368,7 @@ impl CampaignModel {
     /// building level (technology record +0x5C) is `level` itself (no chain or variant match) and
     /// whose faction list passes the faction ([`super::rules::TechRules::factions`], `0x00F1EFA0` with
     /// the faction's own record, faction +0x514, `0x008B9DE0`). In tree order: the walk is the one the
-    /// `techs[]` saver `0x00894430` makes, so the order of [`super::world::FactionDetails::technologies`].
+    /// `techs[]` saver `0x00894430` makes, so the order of `super::world::FactionDetails::technologies`.
     /// The exe takes the faction's record from `0x008B9DE0` (+0x514) and falls back to `britain`'s when that is
     /// null; ours always has the faction's own key, so the fallback can't arise.
     /// Empty for a faction without a tree (faction +0x7C4 null). Callers show it only while

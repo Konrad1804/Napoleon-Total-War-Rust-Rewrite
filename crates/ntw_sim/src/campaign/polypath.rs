@@ -954,13 +954,13 @@ impl<'a> View<'a> {
     /// recruitment spawn `0x00B1E500` → `0x00B43A60` calls it; CONFIRMED by disassembly), in raw
     /// Fixed20 like the placement flood it shares its pieces with ([`place_flood`]): `pos` itself
     /// when a candidate polygon holds it, else the nearest position of the nearest candidate
-    /// (`0x00B421D0`, one polygon's step being [`place_flood::Scratch::offer`], the same as the
+    /// (`0x00B421D0`, one polygon's step being `place_flood::Scratch::offer`, the same as the
     /// flood's: the outline's nearest point moved inside by the row search `0x00B1CA50`, kept only
     /// when strictly nearer, so the first one found wins a tie). A candidate is a **reached**
     /// polygon of kind 0 or 6 whose region passes the owner's region test (`0x00B16C00`): `open`,
     /// one flag per region id (the model's `region_test_flags`), id 0 always open; `None` tests
     /// nothing. `None` (no spot: the exe raises no army) when `pos` has no cell
-    /// ([`place_flood::cell_of`], `0x00B44740`), when no building footprint (kind 7) of its cell
+    /// (`place_flood::cell_of`, `0x00B44740`), when no building footprint (kind 7) of its cell
     /// holds it, or when no reached polygon passes. A position off the map ends in the exe at
     /// `0x00B53AB0` (no grid holds it) before `0x00B44740` would clamp it; ours clamps a position
     /// west or south of the grid into its first column or row, where no footprint holds it: no
@@ -969,13 +969,13 @@ impl<'a> View<'a> {
     /// The search runs over cells, each with its own set of reached polygons (CONFIRMED by
     /// disassembly, the addresses below):
     /// 1. Start cell (`0x00AF1590`): reached are the kind-7 polygons holding `pos` (`0x00B1FA60`,
-    ///    [`place_flood::Scratch::holds`]),
+    ///    `place_flood::Scratch::holds`),
     ///    then every polygon of the cell that touches a reached one, of any kind, until nothing is
     ///    added (`0x00B168D0`). The cell goes on the heap even with nothing reached, and is not
     ///    marked visited.
     /// 2. The cell with the smallest priority is taken (the library heap `0x00AC2140` /
-    ///    `0x00AC1B50`, [`msvc_sort::push_heap`] / [`msvc_sort::pop_heap`], which sets the order of
-    ///    equal priorities). The priority is [`place_flood::cell_priority`]: outside the cell the
+    ///    `0x00AC1B50`, `msvc_sort::push_heap` / `msvc_sort::pop_heap`, which sets the order of
+    ///    equal priorities). The priority is `place_flood::cell_priority`: outside the cell the
     ///    larger of the two axis distances to it, inside minus the distance to the nearest side.
     ///    Its reached candidates are tested in cell order against the best spot so far.
     /// 3. Its 8 neighbour cells are walked row by row, west to east; a visited one is skipped.

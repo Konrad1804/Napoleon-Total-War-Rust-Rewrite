@@ -240,7 +240,7 @@ fn peace_ratio_clamped(x: f32) -> f32 {
 }
 
 /// The peace value's rank term (`0x00A351E0`): log10 of the clamped ratio
-/// ([`peace_ratio_clamped`]) of the two sides' power ranks, `ai` and `p` = 5 − power category
+/// (`peace_ratio_clamped`) of the two sides' power ranks, `ai` and `p` = 5 − power category
 /// ([`super::negotiation::Rankings::power`]) and `boost` the proposer's [`human_rank_boost`]:
 /// with `b` = `p` + `boost`, (`b` − `ai`) × 0.4 + 1 when `ai` < `p`, else 1 / ((`ai` − `b`) × 0.4
 /// + 1). CONFIRMED (disassembly).
@@ -323,7 +323,7 @@ pub struct PeaceValueInputs {
 /// inflation). CONFIRMED (disassembly):
 /// - `A` = trunc(base.0 × clamp(10^(own_mean × 2/3 + rank_log / 3))), `c` = clamp(10^((2 ×
 ///   their_mean − rank_log) / 3)), `B` = trunc(c × 10000), `X` = trunc(base.1 × c) (truncating
-///   float-to-unsigned `0x0126E2B0`; clamp [`peace_ratio_clamped`]);
+///   float-to-unsigned `0x0126E2B0`; clamp `peace_ratio_clamped`);
 /// - with `m` ([`peace_momentum_factor`]) and `tf` ([`peace_turn_factor`]): `A'` = (2 − m) × A,
 ///   `B'` = B × m (CVTTSS2SI);
 /// - `v` = `A'`; when `A'` < `B'` (unsigned) `v` = `A'` + round(max(tsb + turns − off, 0) × k),
@@ -617,7 +617,7 @@ impl CampaignModel {
     /// `0x00CCCF70`), so it is computed here when needed. Inputs:
     /// - enemies / allies: the lengths of `faction`'s CAI relation belief's enemy and ally lists
     ///   (`0x00ABE100` and `0x00A98460` read `0x00A64990` → `+0x40` / `0x00A63AB0` → `+0x2C`, count
-    ///   `+0xC`; [`super::director::believed_enemy_count`], [`super::director::believed_ally_count`]),
+    ///   `+0xC`; `super::director::believed_enemy_count`, `super::director::believed_ally_count`),
     ///   so the rebels count as an enemy; CONFIRMED;
     /// - economy: [`need_from_economy`] of its history; CONFIRMED;
     /// - `p1` (`0x00A64460`): `(forts in its regions >> 1) + (its land forces with units >> 2)`
@@ -669,10 +669,10 @@ impl CampaignModel {
     ///     demands when it is a list-2 goal (from the AI to the proposer) with
     ///     [`Self::given_technology_goal_weight`];
     ///   - payment: 0 (`0x00A62400` builds its goal with weight 0);
-    ///   - peace: [`Self::peace_goal_weight`];
+    ///   - peace: `Self::peace_goal_weight`;
     ///   - join war: [`Self::join_war_record_weight`];
     /// - [`DealEvaluation::add`] of the record's value ([`Self::region_deal_value`] /
-    ///   [`Self::technology_deal_value`] / [`Self::peace_deal_value`] / [`Self::join_war_deal_value`] at the campaign's inflation
+    ///   [`Self::technology_deal_value`] / `Self::peace_deal_value` / [`Self::join_war_deal_value`] at the campaign's inflation
     ///   factor, [`Self::payment_deal_value`] as it is), scale 1.0.
     ///
     /// Then accept when `fair` and the diplomatic budget is at least the payment (slot 2 of the
@@ -685,7 +685,7 @@ impl CampaignModel {
     /// takes it as covering any payment; a deal the AI would not accept is declined where the exe
     /// may first make a counter-offer (`0x00CC58C0`, fewer than 10 per negotiation); the records the
     /// model does not hold (trade, alliance, ...) are not evaluated; the peace record reads the
-    /// PROVISIONAL leaves of [`Self::peace_attitude_with`] and [`RegionStrengths`]; the join-war goal weight
+    /// PROVISIONAL leaves of `Self::peace_attitude_with` and `RegionStrengths`; the join-war goal weight
     /// reads a PROVISIONAL stance-belief state ([`Self::join_war_attitude`]) and its value a
     /// PROVISIONAL nearness ([`Self::war_strength`]).
     pub fn ai_accepts_deal(&self) -> Option<bool> {
@@ -877,8 +877,8 @@ impl CampaignModel {
         human_demand_scaled(v.inflated(inflation), m)
     }
 
-    /// `0x00AA1E90`: region `r`'s worth to `faction` in a deal ([`region_value::faction_value`])
-    /// that `evaluator`'s AI weighs, from its base ([`region_value::stored_or_formula`]). Read from
+    /// `0x00AA1E90`: region `r`'s worth to `faction` in a deal (`region_value::faction_value`)
+    /// that `evaluator`'s AI weighs, from its base (`region_value::stored_or_formula`). Read from
     /// the model, CONFIRMED:
     /// - the own branch is `r`'s owner being `faction` (region virtual `+8` = `0x006CC990`, the
     ///   owner test) once `r` has a region group entry: the call at `0x00AA1ED2` reads the CAI
@@ -1004,7 +1004,7 @@ impl CampaignModel {
     /// `0x0138F1B8`; CONFIRMED): [`join_war_state_offset`] of the AI's stance-belief state towards
     /// `p` minus that towards `t`, plus `rel(ai, p) − rel(ai, t)` ([`super::director::relation_belief_value`],
     /// entry `+8`) when the AI's relation belief has entries for both (`0x00A89E00`: the CAI world's
-    /// factions, [`super::director::in_cai_world`]).
+    /// factions, `super::director::in_cai_world`).
     ///
     /// PROVISIONAL: the stance-belief state (`0x00A74D60` → `0x00ABCB80`, 0..4) is not ported (it
     /// reads another belief, `0x00A73390`, the multi relation `0x00A7C270` and more), so both states
@@ -1050,7 +1050,7 @@ impl CampaignModel {
 
     /// `0x00AB5400(attacker, target)`: the attacker's war strength against the target, over its
     /// mobiles (its forces, CAI faction `+0x14C`) that have units (`+0x160`): each force's value
-    /// ([`Self::force_power`]) counts in full when it is land (`+0x168`) and near the target, a tenth
+    /// (`Self::force_power`) counts in full when it is land (`+0x168`) and near the target, a tenth
     /// otherwise, a navy's halved first (`>> 1`): `near + (total − near) / 10` in unsigned integers,
     /// `total` = land values + navy values >> 1. CONFIRMED (decompile).
     ///
@@ -1227,7 +1227,7 @@ impl CampaignModel {
 
     /// The AI's peace attitude towards `p` (`0x00D63260`, attitude virtual `+0x2B0`), from −1 (no
     /// peace) to 1 (eager); `valuing` is the call's flag (the peace value's read, 1; the goal's, 0).
-    /// [`Self::peace_attitude_with`] with the strengths read for it.
+    /// `Self::peace_attitude_with` with the strengths read for it.
     pub fn peace_attitude(&self, ai: FactionId, p: FactionId, valuing: bool) -> f32 {
         self.peace_attitude_with(ai, p, valuing, &RegionStrengths::of(self))
     }

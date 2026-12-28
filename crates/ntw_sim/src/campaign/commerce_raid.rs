@@ -18,7 +18,7 @@
 //!   the old commander raided, his raids end and the new one raids where he stands, the old one's place
 //!   (`0x009D3AC0`). The force's observer `0x008DB3E0` does it when its commander dies or leaves (the
 //!   character destructor `0x0099D2D0` notifies it). Three other commander changes hand the raids on
-//!   too ([`CampaignModel::hand_over_raids_on_command_change`], CONFIRMED): each notes the force's
+//!   too (`CampaignModel::hand_over_raids_on_command_change`, CONFIRMED): each notes the force's
 //!   commander, his position and whether he raids before the change, and when he raided and the
 //!   force's commander is now someone else, ends his raids and has the new commander raid at the
 //!   noted position. A General hired into an army (`0x00A164C0`, `hire_general`); the field promotion

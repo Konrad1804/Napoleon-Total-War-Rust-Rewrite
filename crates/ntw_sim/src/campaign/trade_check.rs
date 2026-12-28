@@ -7,9 +7,9 @@
 //!   [`trade.route_check`](super::seams::TRADE_ROUTE_CHECK) seam ([`CampaignModel::trade_route_check`]).
 //! - [`CampaignModel::trade_path_exists`] (`FindTradePathBetweenCapitals 0x00BB1260` with the expansion `GetTradePathNeighbourNodes 0x00BB0240`): whether a
 //!   path exists from `a`'s capital to `b`'s, by land only or with sea hops between export ports.
-//! - [`CampaignModel::trade_routes_after_region_lost`] (`0x00BBE1A0`, from the owner change
+//! - `CampaignModel::trade_routes_after_region_lost` (`0x00BBE1A0`, from the owner change
 //!   `0x00A64E87`): the routes through the region are dropped and each pair is checked again: a pair
-//!   that can no longer trade has its agreement broken both ways ([`CampaignModel::break_trade_both_ways`]),
+//!   that can no longer trade has its agreement broken both ways (`CampaignModel::break_trade_both_ways`),
 //!   the others get new routes; then the trade price update runs (`0x00BCB020` with flag 0, at `0x00BBE7C4`).
 //!
 //! The original caches each pair's paths (the faction's pair map) and refreshes the entries as routes

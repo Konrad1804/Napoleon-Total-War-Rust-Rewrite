@@ -4,22 +4,22 @@
 //!
 //! Callers: every change of a region's owner (`TransferRegionToFaction` `0x00A64AC0` with its fourth
 //! argument 0, which every settlement handover `0x00B449F0` passes: captures, deals, liberations, the
-//! director's transfer; [`CampaignModel::expel_after_owner_change`]), the liberation itself, which first expels the
-//! capturer's army (`0x00B4F090` at `0x00B508C5`; [`CampaignModel::expel_from_region`]), an accepted deal's region lists
-//! and, for a deal with a peace item, both sides' regions (`0x00C114B0`, [`CampaignModel::accept_deal`], the
+//! director's transfer; `CampaignModel::expel_after_owner_change`), the liberation itself, which first expels the
+//! capturer's army (`0x00B4F090` at `0x00B508C5`; `CampaignModel::expel_from_region`), an accepted deal's region lists
+//! and, for a deal with a peace item, both sides' regions (`0x00C114B0`, `CampaignModel::accept_deal`, the
 //! peace pass looping alone as the `CCQ_MOVE_ARMIES_OUT_OF_REGIONS` command does, `0x00936AB0`) and the end of a protectorate tie (`0x00B64B10`,
 //! [`CampaignModel::end_protectorate_tie`]) and every loss of military access, over all the giver's
-//! regions ([`CampaignModel::expel_from_lands_of`]): timed access running out (`0x00B29170`,
+//! regions (`CampaignModel::expel_from_lands_of`): timed access running out (`0x00B29170`,
 //! [`CampaignModel::diplomacy_round_end`]), a cancel (`0x00B67BD0`,
 //! [`CampaignModel::cancel_military_access`]), a broken alliance (`0x00B13A30` / `0x00B0CA20`,
 //! [`CampaignModel::break_alliance`]) and a peace (`0x00B0D0C0`, [`CampaignModel::make_peace_rules`])
 //! that give back no access. All but the cancel then flood both factions' zones of control again
-//! ([`CampaignModel::expel_from_lands_of`]); the cancel loops alone ([`CampaignModel::expel_from_each_region_of`]).
+//! (`CampaignModel::expel_from_lands_of`); the cancel loops alone (`CampaignModel::expel_from_each_region_of`).
 //!
 //! The original moves the forces one at a time: each is placed on the map as the moves before it
 //! left it. So the rule ([`next_expelled_force`], behind the [`super::seams::REGION_EXPULSION`]
 //! seam) names one force and where it goes, the model applies that
-//! ([`CampaignModel::expel_from_region`]) and asks again until the rule has no more. Agents are
+//! (`CampaignModel::expel_from_region`) and asks again until the rule has no more. Agents are
 //! never moved.
 
 use std::collections::BTreeMap;
@@ -289,7 +289,7 @@ fn navy_step(m: &CampaignModel, reg: &Region, force: &MilitaryForce) -> Option<E
 /// The original's expulsion of `f`'s forces from `region` (`0x008D9DC0`, CONFIRMED), one force at a
 /// time: given the forces this expulsion has handled so far (`done`, in order), the next force to
 /// move and where to, or `None` when it is over. The model applies each move before it asks again
-/// ([`CampaignModel::expel_from_region`]), so each force is placed on the map the moves before it
+/// (`CampaignModel::expel_from_region`), so each force is placed on the map the moves before it
 /// left: the original places each (`0x0096C8D0`) before it tests the next. The default
 /// [`super::seams::RegionExpulsion`].
 ///
@@ -299,7 +299,7 @@ fn navy_step(m: &CampaignModel, reg: &Region, force: &MilitaryForce) -> Option<E
 /// exe's one loop takes them (CONFIRMED, `0x008D9E7A`); the loop never goes back, so the walk goes
 /// on behind the commander of the force handled last.
 ///
-/// - **Land armies** of `f` standing in the region: [`army_step`].
+/// - **Land armies** of `f` standing in the region: `army_step`.
 /// - Placed or not, an army leaves its residence (vt+0x90; for a settlement `0x00B0D610` unlinks
 ///   the garrison), whether or not it may stay (CONFIRMED, `0x008D9DC0`). The exe's one exception:
 ///   the owner at war with `f` and the residence's vt+0x54 returning 0 leaves the army untouched.
@@ -308,7 +308,7 @@ fn navy_step(m: &CampaignModel, reg: &Region, force: &MilitaryForce) -> Option<E
 ///   `0x0137C8B4`) it returns 0 (`0x00461180`). The model garrisons armies only in settlements, so
 ///   the exception never applies here.
 /// - **Navies** of `f` docked in one of the region's ports, when the owner is not at war with `f`:
-///   [`navy_step`].
+///   `navy_step`.
 /// - **The move notice** (`SendArmyRetreatsRegionMessage` `0x009FB680`, CONFIRMED from the
 ///   disassembly): a land army that a candidate placed gets it ([`ExpelledForce::notice`]) unless it
 ///   may stay (the test at `0x008DA077`, after the move `0x0096C8D0`); an unplaced army and a navy never do (the navy branch has no call).
@@ -445,9 +445,9 @@ impl CampaignModel {
 
     /// The `CCQ_MOVE_ARMIES_OUT_OF_REGIONS` command (`HandleMoveArmiesOutOfRegionsCommand` `0x00936AB0`,
     /// CONFIRMED): both factions exist; `b`'s forces leave each of `a`'s regions, then `a`'s forces each of
-    /// `b`'s ([`Self::expel_from_each_region_of`], `0x008D9DC0` per region of the owner's list). No stance,
+    /// `b`'s (`Self::expel_from_each_region_of`, `0x008D9DC0` per region of the owner's list). No stance,
     /// same-faction or turn test, and no zone flood after the loops (each move rebuilds the zones it
-    /// touches, [`Self::expel_from_region`]); a faction out of the game moves nothing (`0x008D9DC0`).
+    /// touches, `Self::expel_from_region`); a faction out of the game moves nothing (`0x008D9DC0`).
     /// Returns the move notices, in the order the moves happened.
     pub fn move_armies_out_of_regions(&mut self, a: FactionId, b: FactionId) -> Result<Vec<CampaignEvent>, super::CommandError> {
         if let Some(&f) = [a, b].iter().find(|f| !self.world.factions.contains_key(f)) {

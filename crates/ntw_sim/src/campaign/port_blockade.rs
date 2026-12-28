@@ -2,42 +2,42 @@
 //! +0x68 handle linked with the navy's +0xE8 handle, saved as `PORT_GARRISON_MANAGER` #1/#2).
 //!
 //! **The start.** A navy ordered onto a port slot of a faction it is at war with
-//! ([`CampaignModel::port_order`]; the port order's execute `0x0095D6A0`) arrives through the arrival step
+//! (`CampaignModel::port_order`; the port order's execute `0x0095D6A0`) arrives through the arrival step
 //! `0x0094B9B0`, which docks it or starts a blockade (the [`port.arrival`](super::seams::PORT_ARRIVAL) seam,
 //! [`port_arrival`]); the blockade is `StartPortBlockade` `0x00A66F80`
-//! ([`CampaignModel::start_port_blockade`]), whose only caller is that step.
+//! (`CampaignModel::start_port_blockade`), whose only caller is that step.
 //!
 //! **The end.** The lift `LiftPortSlotBlockade` (`0x00A784E0`, CONFIRMED) is the one function every path
-//! that ends a blockade calls; [`CampaignModel::lift_port_blockade`] is ours. Its callers in the exe
+//! that ends a blockade calls; `CampaignModel::lift_port_blockade` is ours. Its callers in the exe
 //! (CONFIRMED, xrefs and decompile):
 //! * a peace (`MakePeace` `0x00B262C0` → `ClearCommerceRaidsBetweenFactions` `0x00A25570`, the call at
-//!   `0x00A25627`): [`CampaignModel::lift_blockade_on_peace`];
+//!   `0x00A25627`): `CampaignModel::lift_blockade_on_peace`;
 //! * an owner change's slot pass (`TransferRegionSlotOwners` `0x00B1B300`, the call at `0x00B1B3EF`):
-//!   [`CampaignModel::clear_blockades_after_slot_pass`];
-//! * the navy's destructor (`0x0088EF90`): [`CampaignModel::lift_blockade_of_navy`];
+//!   `CampaignModel::clear_blockades_after_slot_pass`;
+//! * the navy's destructor (`0x0088EF90`): `CampaignModel::lift_blockade_of_navy`;
 //! * a battle's casualty step for a force left with no units (`0x008AC010`, whose only caller is
 //!   `0x008AC720`; the force's virtual +0x5C answers 2, for a navy `0x008AD6E0` when its unit list is
 //!   empty, `0x008F6820` on navy +0x94 at `0x008ADDF1`): an army's
 //!   siege ends, a navy's blockade is lifted. Ours: the emptied force is removed
-//!   ([`CampaignModel::remove_force`]), which runs both;
+//!   (`CampaignModel::remove_force`), which runs both;
 //! * the start of the blockading admiral's next order (the order helper `0x008FF470`):
-//!   [`CampaignModel::begin_order`];
+//!   `CampaignModel::begin_order`;
 //! * the end-blockade command (`CCQ_CHARACTER_END_BLOCKADE`, the handler at `0x00932710`):
-//!   [`CampaignModel::end_blockade`];
+//!   `CampaignModel::end_blockade`;
 //! * the post-battle sequence `0x008F7880` after the docked navy's attack on its blockader (the call at
-//!   `0x008F8981`): [`CampaignModel::lift_after_sally`].
+//!   `0x008F8981`): `CampaignModel::lift_after_sally`.
 //!
 //! **The docked navy's attack.** A navy docked in a blockaded port may attack its blockader once per
-//! blockade ([`CampaignModel::sally`], the attack execute `0x0095B370`).
+//! blockade (`CampaignModel::sally`, the attack execute `0x0095B370`).
 //!
 //! **While it lasts.** A navy docked in the blockaded port is no obstacle on the path grid
-//! ([`CampaignModel::docked_in_blockaded_port`]); the port's naval recruitment queue holds its
+//! (`CampaignModel::docked_in_blockaded_port`); the port's naval recruitment queue holds its
 //! finished ships, as a besieged settlement's land queue holds its units (the hold in
-//! [`CampaignModel::region_turn`]); the trade routes are cut only by sieges and hostile navies on their sea
+//! `CampaignModel::region_turn`); the trade routes are cut only by sieges and hostile navies on their sea
 //! legs, not by the port blockade itself ([`super::trade`]).
 //!
 //! The start's messages and events, the script event `CharacterBlockadedPort` among them, are listed at
-//! [`CampaignModel::start_port_blockade`], with what settles them.
+//! `CampaignModel::start_port_blockade`, with what settles them.
 
 use super::commands::{CommandError, Walk, CONTACT_DISTANCE};
 use super::events::CampaignEvent;
@@ -47,7 +47,7 @@ use super::world::PortBlockade;
 use super::CampaignModel;
 use crate::fixed::Fixed20;
 
-/// What a navy's order onto a hostile port does when the navy arrives ([`CampaignModel::port_order`]; the
+/// What a navy's order onto a hostile port does when the navy arrives (`CampaignModel::port_order`; the
 /// answer of the [`port.arrival`](super::seams::PORT_ARRIVAL) seam).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PortArrival {
@@ -69,7 +69,7 @@ const BLOCKADE_STAND_DISTANCE: f32 = CONTACT_DISTANCE;
 /// otherwise it blockades the port (`StartPortBlockade` `0x00A66F80`).
 ///
 /// PROVISIONAL: the slot's garrison (slot +0xC0) is not held by the model, so only a docked navy makes the
-/// arrival a blockade (the same gap as [`CampaignModel::restore_port_holder`]).
+/// arrival a blockade (the same gap as `CampaignModel::restore_port_holder`).
 pub fn port_arrival(m: &CampaignModel, navy: ForceId, region: RegionId, slot: usize) -> PortArrival {
     if m.docked_navies(region, slot).any(|f| f != navy) { PortArrival::Blockade } else { PortArrival::Dock }
 }

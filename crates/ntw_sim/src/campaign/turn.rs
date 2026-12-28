@@ -39,7 +39,7 @@
 //!       CONFIRMED); the saves agree.
 //!       Not modelled in the region update: building-driven spawns `0x00A249A0` (a campaign-RNG roll).
 //!    3. The faction-level updates: the reinforcement manager (`0x00B71FA0` at `0x008F2B35`: the armies raised
-//!       for a commander march to him, [`CampaignModel::march_reinforcements`]; CONFIRMED place), research
+//!       for a commander march to him, `CampaignModel::march_reinforcements`; CONFIRMED place), research
 //!       availability (`0x008F91F0` through `0x008AE3B0` at `0x008F2B40`, CONFIRMED place); the rebels skip
 //!       both, since their branch `0x008F28E1` → `0x008F2B47` runs only the character and region walks
 //!       (CONFIRMED); then, for every faction, the calls after the join `0x008F2BB1`: the character pools'
@@ -67,7 +67,7 @@
 //!    ([`TurnStep::RoundEndRefresh`], `0x008E1030` per listed faction, which also sets the expense
 //!    trackers), then for every faction in turn order, [`TurnStep::Economy`]: income and upkeep are settled
 //!    (0x00BABE30: treasury += income − expenses, unless the faction cannot pay, see
-//!    [`economy`](super::economy); not for the rebels or a faction out of the game), every owned region's
+//!    [`economy`]; not for the rebels or a faction out of the game), every owned region's
 //!    town wealth grows (0x00AB4410) and its population grows and converts ([`super::population`],
 //!    0x00AB4070), then (not for the rebels or a faction out of the game) every owned
 //!    region's construction steps (`BuildingCompleted`, `CampaignBuildingDamaged`; `0x00AB3DA0` → `0x00A78670`,
@@ -164,7 +164,7 @@ pub struct TurnState {
     pub campaign_over: bool,
     /// The victory check has given its verdict and runs no more (the check object's byte +0x38, set
     /// and read only by `0x0096CD10`, CONFIRMED by disassembly). Set only by
-    /// [`CampaignModel::victory_check`]. UNKNOWN whether the exe's save keeps the byte (the check
+    /// `CampaignModel::victory_check`. UNKNOWN whether the exe's save keeps the byte (the check
     /// object's save record is not traced): ours keeps it, so a campaign continued after its victory
     /// screen does not show the screen again after a load. A save of ours from before it was kept
     /// loads it as false.
@@ -211,8 +211,8 @@ impl CampaignModel {
     /// finishes the frame's steps; what those steps then do is not traced). Saving is refused too
     /// ([`Self::can_save`], `0x008BE4A0`, returns false while it is set).
     ///
-    /// Callers: a human faction destroyed ([`Self::destroy_faction_by`], `0x008AB6C0`) and the
-    /// victory check in multiplayer ([`Self::victory_check`], `0x0096CD10`: a human has won and
+    /// Callers: a human faction destroyed (`Self::destroy_faction_by`, `0x008AB6C0`) and the
+    /// victory check in multiplayer (`Self::victory_check`, `0x0096CD10`: a human has won and
     /// another human is in the faction list; in single player winning or losing by the victory
     /// conditions does not set it). Not modelled (BACKLOG): the end of a human faction's +0x814 state
     /// (`0x008BEAA0` from a settlement transfer, `0x008DB1A0` from the faction's listener; a state the
@@ -254,7 +254,7 @@ impl CampaignModel {
     /// Whether `f` gets a turn when the turn moves on (`PassTurnToNextActiveFaction`
     /// `0x00948CF0`, CONFIRMED by disassembly): a listed faction out of the game (faction +0x824,
     /// [`Self::in_the_game`]) is passed over, so it gets no turn start, turn, turn end or handover
-    /// until it comes back ([`Self::reemerge_faction`]). Its round-end step still runs (that loop walks
+    /// until it comes back (`Self::reemerge_faction`). Its round-end step still runs (that loop walks
     /// every faction) but `0x008BC650` skips its settle, its regions' round end, construction,
     /// relationships and research there ([`Self::in_the_game_with_record`], [`economy::settle_round`];
     /// its trade routes still accumulate). The rebels (world +0x1C, after the list) are never tested: they always take turns. A save of

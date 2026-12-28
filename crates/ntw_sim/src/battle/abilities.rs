@@ -89,7 +89,7 @@ pub mod ability_ids {
     pub const DISMOUNT: u8 = 15;
     /// `unlimber`.
     pub const UNLIMBER: u8 = 16;
-    /// `rally`: the general's Rally ([`super::special_abilities`]).
+    /// `rally`: the general's Rally (`super::special_abilities`).
     pub const RALLY: u8 = 17;
     /// `inspire_unit`: the general's Inspire.
     pub const INSPIRE_UNIT: u8 = 18;
@@ -406,7 +406,7 @@ impl Battle {
     /// the squads' measured boxes, [`super::model::LandUnit::squad_box`]):
     /// 1. An enemy moving within 150 m projects a strip from its box's front centre (`+0x9C`)
     ///    along its movement, its width wide and its speed × 8 s long (13 s if the last result was
-    ///    1). If the strip overlaps the unit's box ([`Strip::overlaps`], `0x0054CC1E`) and no
+    ///    1). If the strip overlaps the unit's box (`Strip::overlaps`, `0x0054CC1E`) and no
     ///    friendly non-skirmishing unit whose box centre is no farther from the enemy's box centre
     ///    than the unit's box centre is from the strip's start (`0x0054CD16`) has its box on the
     ///    strip's centre line (`0x0054CD7E`), the result is 1 when the unit has room to evade
@@ -485,7 +485,7 @@ impl Battle {
     /// The evade direction (`0x0054C980` → `0x00533BA0` → `0x0054C010`, CONFIRMED): each enemy
     /// within 150 m adds `1 − d/150` (× 1.5 under 30 m, × 1.5 if it has more than twice the
     /// unit's men; INFERRED: `+0x2CC` / `+0x18` are the men counts) to the sectors its formation
-    /// covers; the histogram is smoothed with [`kernel`] (`0x005341F0`) and the emptiest sector
+    /// covers; the histogram is smoothed with `kernel` (`0x005341F0`) and the emptiest sector
     /// (lowest index on ties) gives the angle `sector × 2048 + 1024`.
     pub fn evade_angle(&self, idx: usize) -> u16 {
         let me = &self.units[idx];

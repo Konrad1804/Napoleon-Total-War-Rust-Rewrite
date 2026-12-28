@@ -15,7 +15,7 @@
 //!   the row search `0x00B1C800` / `0x00B1CCB0`).
 //!
 //! The free-spot search of a newly raised army ([`View::free_spot`], `0x00B39FE0`) runs on the same
-//! pieces: [`cell_of`], [`cell_priority`], the per-polygon step [`Scratch::offer`] and the heap.
+//! pieces: `cell_of`, `cell_priority`, the per-polygon step `Scratch::offer` and the heap.
 
 use std::collections::HashSet;
 
@@ -60,7 +60,7 @@ fn low_first(a: Point, b: Point) -> (Point, Point) {
 /// first) on; the position's projection on the edge, its parameter clamped to 0..1 (0 on an edge
 /// of no length); the projected point with the strictly smallest squared distance wins, so the
 /// first of two equally near points is kept. The result is converted back by truncation
-/// ([`fix_trunc`]). Without an outline the result is `p` itself after that round trip, as in the
+/// (`fix_trunc`). Without an outline the result is `p` itself after that round trip, as in the
 /// original, whose result starts as the position.
 pub fn outline_point(outlines: &[Vec<(f32, f32)>], p: Point) -> Point {
     let (px, pz) = (p.0 as f32 * FIX, p.1 as f32 * FIX);
@@ -154,7 +154,7 @@ fn cell_index(map: &PolyMap, col: u32, row: u32) -> usize {
 
 /// Whether position `p` lies in the region with index `region` (an index into the grid's region
 /// keys) on the static grid (`0x00B4D800`, CONFIRMED): the polygons of the position's cell
-/// ([`cell_of`]) in their order, the first that holds the position ([`inside`]) and has a known
+/// (`cell_of`) in their order, the first that holds the position (`inside`) and has a known
 /// region id deciding. A single-region id (the layer's slots below `+0x140`) must be the region's
 /// own; a group id (the shared list `+0x154`) must list the region. A polygon without a region id
 /// (the file's 1023) is passed over. No polygon: false.
@@ -427,15 +427,15 @@ struct Node {
 
 /// The nearest position to `point` where a land force can be put down in the region with index
 /// `region`, on the grid as `view` shows it (`0x00B35640`, CONFIRMED). `None` when the position has
-/// no cell ([`cell_of`]) or nothing closer than `radius` is found.
+/// no cell (`cell_of`) or nothing closer than `radius` is found.
 ///
 /// The region is looked for by its own region id, the first that names it alone (`0x00B62290`: the
 /// layer's single-region slots): a polygon of a group id is never a place. Polygons the view has
-/// re-kinded 8 (a zone of control) or 9 (a core) are not places either ([`scan_cell`]), which is
+/// re-kinded 8 (a zone of control) or 9 (a core) are not places either (`scan_cell`), which is
 /// how the caller's view keeps the force out of other characters' way.
 ///
-/// A best-first search over the cells, kept in the library's heap ([`msvc_sort::push_heap`] /
-/// [`msvc_sort::pop_heap`], smallest [`cell_priority`] on top; the order of cells of equal priority
+/// A best-first search over the cells, kept in the library's heap (`msvc_sort::push_heap` /
+/// `msvc_sort::pop_heap`, smallest `cell_priority` on top; the order of cells of equal priority
 /// is the heap's and decides between equally near places). It starts with the position's cell and
 /// stops when the list is empty or the best distance is no more than the top cell's priority.
 /// Otherwise the top cell is scanned and taken off, and its 3×3 block (rows outer, itself

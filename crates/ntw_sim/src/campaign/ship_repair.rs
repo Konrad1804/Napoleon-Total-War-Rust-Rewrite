@@ -10,13 +10,13 @@
 //!   `CCQ_TOGGLE_REPAIR_NAVAL_UNIT` (`0x00423300`, executor `0x009387A0`: on ↔ off). The executors test only
 //!   that the unit is a ship; their issuers (the panel `0x008DF820` and the AI `0x00AA90F0`) test
 //!   [`CampaignModel::can_repair_ship`] first, and so do ours, so a repeated order is not charged twice.
-//! - The order `0x008EEB70` ([`CampaignModel::set_ship_repair`]); its cost `0x008EA2F0`
-//!   ([`CampaignModel::ship_repair_cost`]); the cancel-all `0x008B36D0` ([`CampaignModel::cancel_ship_repairs`]).
+//! - The order `0x008EEB70` (`CampaignModel::set_ship_repair`); its cost `0x008EA2F0`
+//!   ([`CampaignModel::ship_repair_cost`]); the cancel-all `0x008B36D0` (`CampaignModel::cancel_ship_repairs`).
 //! - The turn end: the navy's turn-end slot (`0x008BD430`, called per force by `0x008BD0F0`) repairs every
-//!   flagged ship (`0x008EA2A0`) before its units' `UnitTurnEnd` ([`CampaignModel::repair_ships`]).
+//!   flagged ship (`0x008EA2A0`) before its units' `UnitTurnEnd` (`CampaignModel::repair_ships`).
 //!
-//! - The undock `0x00A8C0B0` ([`CampaignModel::undock`]): every move of a navy goes through it
-//!   ([`CampaignModel::move_character`]), and so does the end of a battle ([`CampaignModel::undock_after_battle`]).
+//! - The undock `0x00A8C0B0` (`CampaignModel::undock`): every move of a navy goes through it
+//!   (`CampaignModel::move_character`), and so does the end of a battle (`CampaignModel::undock_after_battle`).
 //!
 //! PROVISIONAL: the model has no docking link (the exe's navy +0xE0, set and cleared by the dock and undock
 //! paths, `0x00A8C0B0`); a navy counts as docked in the port it stands at ([`CampaignModel::docked_port`]).
@@ -35,7 +35,7 @@ const IN_PORT_DIST2: f32 = 1.0;
 
 impl CampaignModel {
     /// The port slot at a map position, as (region, slot index): the first port slot (by region id, then slot
-    /// order) within 1 map unit. PROVISIONAL (see [`IN_PORT_DIST2`]).
+    /// order) within 1 map unit. PROVISIONAL (see `IN_PORT_DIST2`).
     pub fn port_at(&self, pos: (Fixed20, Fixed20)) -> Option<(RegionId, usize)> {
         let (x, z) = (pos.0.to_f32(), pos.1.to_f32());
         self.world.regions.values().find_map(|r| {
@@ -87,7 +87,7 @@ impl CampaignModel {
     }
 
     /// Can the port slot repair ships (`0x00A894D0` → the port manager's slot +0x18, `0x00B44E50`): a building
-    /// stands in it and its recruitable list (`0x00B43CA0`, [`Self::building_units`]) is not empty; flagged
+    /// stands in it and its recruitable list (`0x00B43CA0`, `Self::building_units`) is not empty; flagged
     /// entries count (a damaged building passes here).
     pub fn port_can_repair(&self, region: RegionId, slot: usize) -> bool {
         let Some(r) = self.world.regions.get(&region) else { return false };
@@ -132,7 +132,7 @@ impl CampaignModel {
     }
 
     /// May the ship be ordered to repair (`0x008B3120`, the panel's and the AI's test): not already ordered,
-    /// in a force (unit +0x11C, every unit of the model), the order's own tests ([`Self::set_ship_repair`]), and
+    /// in a force (unit +0x11C, every unit of the model), the order's own tests (`Self::set_ship_repair`), and
     /// the port slot's building at full health (> 99).
     pub fn can_repair_ship(&self, force: ForceId, unit: usize) -> bool {
         let Some(u) = self.world.forces.get(&force).and_then(|f| f.units.get(unit)) else { return false };
@@ -224,7 +224,7 @@ impl CampaignModel {
     /// The AI's ship repair: the action of its `CAI_BDIM_REPAIR_NAVY` intention (slot 12 `0x00CD24A0` → `0x00AA90F0`,
     /// CONFIRMED). Nothing when the AI may not shop at the navy's position ([`Self::ai_shopping_hidden`],
     /// `0x00A8B2D0`; a navy without a commander has no position in the model and is not held back); else every ship that needs a repair (`0x008CE990` → `0x0055ACC0`) and may be ordered to
-    /// ([`Self::can_repair_ship`], `0x008B3120`) is ordered ([`Self::set_ship_repair`], `0x008EEB70`: charged at once,
+    /// ([`Self::can_repair_ship`], `0x008B3120`) is ordered (`Self::set_ship_repair`, `0x008EEB70`: charged at once,
     /// so a later ship of the navy sees the treasury the earlier ones left). Straight calls: no command is queued.
     /// INFERRED: the exe walks the CAI force's unit list (+0x164), taken as the force's unit order.
     /// The goal that creates the intention (`0x00CDD540`) is not modelled: our AI has no naval goals (BACKLOG).

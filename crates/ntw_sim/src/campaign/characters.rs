@@ -173,7 +173,7 @@ impl CharacterRules {
     /// gain slot only then. ORIGINAL BUG: a gain into a level under a kept higher one (step 1 kept it
     /// above the points) moves the level record with no slot, so the old level's attribute effects stay
     /// on the character and the new level's are never added. Ours moves them on every change (the
-    /// callers compare the level before and after, [`shift_trait_attributes`]).
+    /// callers compare the level before and after, `shift_trait_attributes`).
     pub fn update_trait_level(&self, t: &mut CharacterTrait, gaining: bool) {
         let mut reached = self.level(&t.key, t.points);
         if reached == 0 {
@@ -699,7 +699,7 @@ pub struct YearlyPass {
 ///
 /// Characters with +0x52C (`CHARACTER` #34, [`super::details::CharacterDetails::returns_after_death`])
 /// are skipped without a draw. A dying General's own unit is deleted first; a force he commanded
-/// goes to a successor ([`CampaignModel::command_vacated`]).
+/// goes to a successor (`CampaignModel::command_vacated`).
 ///
 /// The family of each faction other than the rebels and still in the game has its year first
 /// ([`super::family::family_year`]; `0x008BC650` tests `0x008CEEF0`, then faction +0x824 at `0x008BC6D0`,
@@ -771,7 +771,7 @@ pub fn yearly_character_pass(model: &mut CampaignModel) -> YearlyPass {
 impl CampaignModel {
     /// A character dies: removed with his details; a post he held gets a new holder
     /// ([`Self::refill_post`]); he leaves the recruitment pools; units he was attached to lose him;
-    /// the forces he commanded go to a successor ([`Self::command_vacated`]).
+    /// the forces he commanded go to a successor (`Self::command_vacated`).
     ///
     /// A recruitment item queued through him stays queued, unrefunded, and loses its target (CONFIRMED static
     /// trace 2026-10-10): the character destructor `0x0099D2D0` notifies the observers on his list (+0xD4), and the

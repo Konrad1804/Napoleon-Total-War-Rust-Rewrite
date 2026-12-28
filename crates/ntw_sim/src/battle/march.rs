@@ -37,7 +37,7 @@
 //! where the unit stands (D = 0, his d is his distance to his slot), until every man has finished:
 //! reached his slot, or braked to a stop for it ([`brakes_for`]) as the exe's stop state does.
 //!
-//! The slots (CONFIRMED static, [`LandUnit::relay`]): each lay-out leaves the men where they stand
+//! The slots (CONFIRMED static, `LandUnit::relay`): each lay-out leaves the men where they stand
 //! and gives every man a slot by [`assign_slots`] (`0x005373F0`), the nearest by the cost
 //! [`slot_cost`]: in full at a re-slot or an order behind the front, else only the one worst-placed
 //! man may swap. A standing unit reforms in its idle state: the reform state's entry, when the
@@ -129,7 +129,7 @@ pub struct ManMarch {
     pub distance: f32,
     /// His timed move has finished (his order's `+0x10` = 1): he reached his place at the path's
     /// end or braked to a stop for it, or the idle update (`0x005577C0`) ended his action
-    /// ([`LandUnit::end_men_actions`]); he stands until he is issued again ([`reissued`]).
+    /// (`LandUnit::end_men_actions`); he stands until he is issued again ([`reissued`]).
     pub finished: bool,
     /// His kept order speed (`+0x440`), for an order at the path's end ([`TimedMove::speed_for`]).
     pub kept: Option<f32>,
@@ -170,7 +170,7 @@ pub struct MenMarch {
     /// The formation the men hold their slots on ([`LandUnit::formation`]): laid out over the living
     /// men at a new move order (not at its re-issues), every tick of a move short of its path's
     /// end, at a re-slot and at the idle reform's entry
-    /// ([`LandUnit::reslot_tick`]). `None`
+    /// (`LandUnit::reslot_tick`). `None`
     /// before the unit's first tick (the fresh layout then: the exe's unit is built with a re-slot
     /// pending, `0x00518DC0` sets `+0x278C` = 1 with `+0x2788` = 0).
     pub laid: Option<Formation>,
@@ -184,7 +184,7 @@ pub struct MenMarch {
     pub reslot_in: u32,
     /// The box measured from the men where they stand (the squad summary at squad `+0x62C`,
     /// [`SquadBox`]), refreshed at the start of alternate ticks the unit has men
-    /// ([`LandUnit::refresh_summary`]), and when the unit joins the battle or is placed
+    /// (`LandUnit::refresh_summary`), and when the unit joins the battle or is placed
     /// ([`LandUnit::remeasure`]); `None` before its first measurement.
     pub measured: Option<SquadBox>,
     /// Whether men walk to their slots in plain moves ([`ManMarch::walk`]) while the unit stands:
@@ -203,12 +203,12 @@ pub struct MenMarch {
     /// men's actions end and nothing is pushed (never in ours, see [`super::actions`]). So ours
     /// clears it whenever the unit is under a move order.
     pub idle_reformed: bool,
-    /// Whether this tick's layout step ([`LandUnit::reslot_tick`]) assigned the men their slots,
+    /// Whether this tick's layout step (`LandUnit::reslot_tick`) assigned the men their slots,
     /// and in full: `Some(full)` when it did, `None` when not (also for the reform state's entry
     /// without a re-slot, which keeps each man's slot). The move order's issue in the same tick
     /// lays out only when it did not, so the men are assigned once per tick (`0x00581AE0` →
     /// `0x00576B30`), or in full for an order behind the front when that one was partial
-    /// ([`Battle::march_men`]). Set by every [`LandUnit::reslot_tick`].
+    /// (`Battle::march_men`). Set by every `LandUnit::reslot_tick`.
     pub relaid: Option<bool>,
     /// The slot assignment's work lists, kept so a re-lay allocates nothing.
     pub scratch: SlotScratch,
@@ -751,7 +751,7 @@ fn square_slot(n: usize, i: usize) -> Option<((f32, f32), i16)> {
 ///   `0x00659E70` hands each of its rank objects the men left, a straight piece (`0x00659F00`)
 ///   lays a row every p4 metres along its length, and each row asks the shape's generator how
 ///   many of the men left it holds (capped at them) and places them across itself
-///   ([`row_offset`]);
+///   (`row_offset`);
 /// - the pike square (kind 2, `0x00630390`), the pike wall (3, `0x006311B0`) and the square (4,
 ///   `0x00631560`) place every man themselves from the order point, the front centre, at 1 m
 ///   ([`SQUARE_SPACING_M`]).
@@ -786,10 +786,10 @@ pub struct Formation {
     /// Metres from the measured box's centre forward to the front (the order point): its depth
     /// less a man's, halved (CONFIRMED static, each kind's measure vfunc `+0xC`):
     /// - the line kinds (`0x0063A1D0` → `0x0063A9D0`): `(ranks − 1) × pitch / 2`;
-    /// - the diamond (`0x0063A2F0`): `(A − 1) × pitch`, A from [`diamond_half`] (its full
+    /// - the diamond (`0x0063A2F0`): `(A − 1) × pitch`, A from `diamond_half` (its full
     ///   `2A − 1` rows, even when the men leave the last ones empty);
     /// - the wedge (`0x0063A750`): `(T[men] + 1) × pitch / 2`, T the triangle table
-    ///   [`triangle_row`] at the men (one row more than a full last row holds);
+    ///   `triangle_row` at the men (one row more than a full last row holds);
     /// - the pike square and the pike wall (`0x0063A590` → `0x00643B50`): `floor(sqrt(men)) / 2`
     ///   metres (the pike wall's too, however wide its rows);
     /// - the square (`0x0063A660`): its side `n / 2` metres.
@@ -916,16 +916,16 @@ impl Formation {
     /// ([`Formation::front`] behind the front). The view draws the men here and the model walks
     /// them from here. CONFIRMED static:
     /// - the row kinds: row `r` lies `r × pitch` behind the front row (`0x00659F00`) and its men
-    ///   across it by [`row_offset`]; kind 6, light infantry, staggers its rows (`0x0065A4F0`):
+    ///   across it by `row_offset`; kind 6, light infantry, staggers its rows (`0x0065A4F0`):
     ///   a row whose index is odd moves half a spacing to the right, else a row holding an even
     ///   count after a row holding an odd one half a spacing to the left;
-    /// - the pike square (`0x00630390`): a block of `k × k` (`k` = [`floor_sqrt`] of the men),
+    /// - the pike square (`0x00630390`): a block of `k × k` (`k` = `floor_sqrt` of the men),
     ///   row after row from the front left; the men left over (fewer than `2k + 1`) on a ring
-    ///   round it ([`pike_square_extra`]), one corner more with 0 to 3 of them
+    ///   round it (`pike_square_extra`), one corner more with 0 to 3 of them
     ///   ([`Formation::laid_slots`]);
     /// - the pike wall (`0x006311B0`): full rows of its files from the front left, the men left
     ///   over in one more row, starting `(files − left) / 2` places in (rounded down);
-    /// - the square (`0x00631560` → `0x0066AE60`): its template's slot ([`square_slot`]).
+    /// - the square (`0x00631560` → `0x0066AE60`): its template's slot (`square_slot`).
     ///
     /// For kinds 2 to 4 a slot past the laid ones ([`Formation::laid_slots`]) gets a place of its
     /// own behind them (ours).
@@ -935,8 +935,8 @@ impl Formation {
 
     /// Man `i`'s slot heading, turned from the unit's facing in the exe's units (65536 to a turn,
     /// positive to the right; CONFIRMED static): the pike square's block men face out by their
-    /// sector, see [`pike_square_block_heading`], and its ring men out from their corner or side,
-    /// see [`pike_square_extra`]; the square's men out from their side, see [`square_slot`]; the pike
+    /// sector, see `pike_square_block_heading`, and its ring men out from their corner or side,
+    /// see `pike_square_extra`; the square's men out from their side, see `square_slot`; the pike
     /// wall's men all ahead (`0x006311B0`: its anchor piece's heading, vfunc `+8`, plus a half
     /// turn, the same for every slot; it also writes a pose word at slot `+0x20`, 5 in the
     /// first row, 4 in the second, 3 behind; PROVISIONAL: no reader of it is found among the
@@ -1083,11 +1083,11 @@ impl LandUnit {
 
     /// The formation the men hold their slots on: the one layout the model and the view share
     /// (the unit's size is measured from the men standing on it, [`LandUnit::squad_box`]). It is laid out
-    /// ([`LandUnit::fresh_formation`]) at a new move order (`BuildUnitMoveOrder` `0x0051A530` for
+    /// (`LandUnit::fresh_formation`) at a new move order (`BuildUnitMoveOrder` `0x0051A530` for
     /// one behind the front, else its first update when short of the path's end; a re-issue,
-    /// `0x00584E10` with 0, assigns nothing, see [`Battle::march_men`]), at every tick of a move
+    /// `0x00584E10` with 0, assigns nothing, see `Battle::march_men`), at every tick of a move
     /// whose issue point is short of the path's end, and at a re-slot after losses
-    /// ([`LandUnit::reslot_tick`]); otherwise the men
+    /// (`LandUnit::reslot_tick`); otherwise the men
     /// keep their slots, and a loss pulls the men behind forward along the slot order (`0x005755D0`
     /// compacts the soldier vector along the shape's vfunc `+0x34` chain; ours: man `i` holds slot
     /// `i`, so the living men fill the first slots). CONFIRMED static. The fire order's own re-lay
@@ -1209,7 +1209,7 @@ impl LandUnit {
     }
 
     /// The unit's serial, the stagger of its alternate-tick summary refresh
-    /// ([`LandUnit::refresh_summary`]) and of its idle in-place check ([`IN_PLACE_CHECK_TICKS`]).
+    /// (`LandUnit::refresh_summary`) and of its idle in-place check ([`IN_PLACE_CHECK_TICKS`]).
     /// PROVISIONAL (ours): the exe's is the unit body's serial (unit `+4`, read by `0x00518E3C`
     /// through `0x0057E910` and by the idle update through the battle unit's vfunc `+0x10`),
     /// numbered from the battle model's counter (`+0xBC`, incremented at `0x0051B816`; 0 when the
@@ -1381,7 +1381,7 @@ impl LandUnit {
     }
 
     /// Measures the box now ([`LandUnit::measure_box`]) and keeps it as the unit's
-    /// ([`UnitMarch::measured`]); a unit without men keeps its last one. Run when the unit joins the
+    /// (`UnitMarch::measured`); a unit without men keeps its last one. Run when the unit joins the
     /// battle ([`super::model::Battle::add_unit`]) and when it is put somewhere at once
     /// ([`LandUnit::place_at`]), so a unit that has not ticked since has its box where it stands.
     pub fn remeasure(&mut self) {

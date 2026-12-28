@@ -27,36 +27,36 @@
 //!    deleted.
 //!
 //! The siege ends when its besieger list empties. A besieger leaves it through one path,
-//! [`CampaignModel::end_force_siege`] (`EndForceSiegeOfSettlement` `0x008BD550`), reached from
+//! `CampaignModel::end_force_siege` (`EndForceSiegeOfSettlement` `0x008BD550`), reached from
 //! (CONFIRMED, disassembly):
 //! - its destruction: the military force's destructor `0x0088CE30` calls it at `0x0088CE93` when the
 //!   force's siege object +0x94 is set and the campaign is not being torn down (+0xFC5), before the
-//!   base teardown `0x0088ECC0` ([`CampaignModel::remove_force`]);
+//!   base teardown `0x0088ECC0` (`CampaignModel::remove_force`);
 //! - any change of the settlement's owner (`TransferSettlementOwnership` `0x00B449F0` fires the
 //!   settlement's owner-changed event +0x24 at `0x00B44B31`, after `0x00A64AC0`; the siege object's
 //!   listener `0x008DB7D0` ends the siege (its call `0x008DB84A`) when the besieger's faction is the new owner or not at war
 //!   with it, `IsFactionAtWarWith` `0x008CE9B0`): captures, deals, liberations and the director's
-//!   transfer alike ([`CampaignModel::end_sieges_after_owner_change`]);
+//!   transfer alike (`CampaignModel::end_sieges_after_owner_change`);
 //! - a capture, for the captor's own siege, again after the owner change (`0x00B586E9`,
 //!   `0x00B5898A`, `0x00B58D3B` in the three capture variants, each guarded by the force's siege
 //!   object +0x94: a no-op after the listener);
 //! - a peace (`0x00B262C0` → `0x00A25570` per commander of either side, the call `0x00A255C5`):
 //!   his force's siege of a settlement the other side owns (target virtual +0x14 equal to it,
-//!   `0x00898B20`) ends ([`CampaignModel::end_siege_on_peace`]); a besieger with no commander is
+//!   `0x00898B20`) ends (`CampaignModel::end_siege_on_peace`); a besieger with no commander is
 //!   not reached;
 //! - the start of the besieging general's next order (the order helper `0x008FF470`, the call at
 //!   `0x008FF4B7` through `0x00A0B8C0`; CONFIRMED by decompile): every order but the settlement order onto
-//!   the besieged settlement itself ([`CampaignModel::begin_order`]);
+//!   the besieged settlement itself (`CampaignModel::begin_order`);
 //! - a battle's casualty step for a force left with no units (`0x008AC010`, the call at `0x008AC130`;
-//!   CONFIRMED by decompile): the emptied force is removed ([`CampaignModel::remove_force`]).
+//!   CONFIRMED by decompile): the emptied force is removed (`CampaignModel::remove_force`).
 //!
 //! Each end that finds a siege also runs the trade price update with flag 0 (`0x00BCB020(0)` at
 //! `0x008BD65B`), as the exe's `0x008BD550` does.
 //!
 //! Its other callers (CONFIRMED, decompile):
-//! - the end-siege command (`0x00932760`, the call `0x00932794`; [`CampaignModel::end_siege_command`]);
+//! - the end-siege command (`0x00932760`, the call `0x00932794`; `CampaignModel::end_siege_command`);
 //! - a siege's fall, which ends every siege of the taken settlement (`0x00B29080`, the call `0x00B290B0`,
-//!   reached only from `0x008C2120`; [`CampaignModel::end_all_sieges`]);
+//!   reached only from `0x008C2120`; `CampaignModel::end_all_sieges`);
 //! - the capture variants' own besieger step (`0x00B584ED`, `0x00B5881D`, `0x00B58BD8`: the captor's
 //!   siege, as above; `0x00B584A0` also sends event 253);
 //! - the revolution's end (`0x008BEB42` in `0x008BEAA0`), the listener `0x008DB7A0` (`0x008DB7BD`), the
@@ -66,15 +66,15 @@
 //!
 //! How a siege starts, falls and is assaulted (CONFIRMED, decompile):
 //! - An army's attack order on a settlement of a faction it is at war with arrives
-//!   ([`CampaignModel::attack_settlement`], arrival `0x0094B600`): unless another army besieges it first,
+//!   (`CampaignModel::attack_settlement`, arrival `0x0094B600`): unless another army besieges it first,
 //!   the army lays siege (`0x008AF6A0` → the siege object `0x0088A0D0` → AddBesieger `0x00B112F0`,
-//!   [`CampaignModel::start_siege`]), then assaults when the order does not hold and it can assault now
+//!   `CampaignModel::start_siege`), then assaults when the order does not hold and it can assault now
 //!   ([`CampaignModel::can_assault_now`], `0x008B26C0`, the
 //!   [`siege.assault_allowed`](super::seams::SIEGE_ASSAULT_ALLOWED) seam): the settlement has no walls or the army has a
 //!   siege unit ([`CampaignModel::has_siege_units`], `0x008CE1B0`). The assault (`0x008E1A90`) is a
-//!   battle ([`CampaignModel::assault`]); the assault command (`0x009365D0`) starts it later.
+//!   battle (`CampaignModel::assault`); the assault command (`0x009365D0`) starts it later.
 //! - At its commander's turn start, a besieging army's siege turn starts (`0x008F2290` → `0x008F2F30`
-//!   sets the siege object's +0x84, [`CampaignModel::start_siege_turn`]) and the army damages the walls
+//!   sets the siege object's +0x84, `CampaignModel::start_siege_turn`) and the army damages the walls
 //!   (the [`siege.wall_damage`](super::seams::SIEGE_WALL_DAMAGE) seam, [`siege_wall_damage`]: the walls'
 //!   `FORTIFICATION_DAMAGE_INFO` entry, [`SiegeState::fortifications`], takes a hit every walls level + 1
 //!   turns besieged, at most 4, each taking 0.1 off its factor and setting the walls' health to factor · 100;
@@ -311,7 +311,7 @@ pub fn siege_assault_allowed(model: &CampaignModel, force: ForceId, region: Regi
 ///    [`WALL_DAMAGE_MAX_HITS`] hits takes one more and its factor drops by [`WALL_DAMAGE_STEP`], clamped to
 ///    [0, 1] ([`clamp_fortification_factor`]), written back (`0x00B69AF0`);
 /// 3. the walls' health becomes the entry's [`FortificationDamage::walls_health`] (`SetBuildingHealth`
-///    `0x00B452A0` at `0x008F30F4`, [`CampaignModel::set_building_health`]: `CampaignBuildingDamaged` below 100).
+///    `0x00B452A0` at `0x008F30F4`, `CampaignModel::set_building_health`: `CampaignBuildingDamaged` below 100).
 ///
 /// With no entry of kind 0 (at the start, every vanilla residence but egy_napoleon's three and
 /// ita_napoleon's one; a finished walls item adds one, see [`SiegeState::fortifications`]) nothing happens.
@@ -632,14 +632,14 @@ impl CampaignModel {
     /// The sieges `faction`'s armies hold, at the start of its turn (`0x008C2120`, called in turn-phase state 0
     /// of `0x0094A940` until it returns 0; CONFIRMED by decompile). Each call takes the first army of the
     /// faction's characters, in character-list order, whose siege object has +0x84 set (its siege turn started
-    /// at its commander's turn start, [`Self::start_siege_turn`]) and asks whether the settlement falls
+    /// at its commander's turn start, `Self::start_siege_turn`) and asks whether the settlement falls
     /// (`0x008F9160`, which clears +0x84 either way; [`siege.fall`](super::seams::SIEGE_FALL), [`siege_falls`]),
     /// then returns 1; it returns 0 when no such army is left. So each flagged army is asked once, in list
     /// order, and a siege laid after its commander's turn start (by the reinforcement march, say) is not asked
     /// until the next turn. A fallen settlement's garrison army is destroyed and the army takes the settlement
-    /// with the capture report (`0x00B58560`, settlement vtable +0xA0, [`Self::settle_capture`]; there the
+    /// with the capture report (`0x00B58560`, settlement vtable +0xA0, `Self::settle_capture`; there the
     /// commander gets `0x00880950` and the move inside, `IssueMoveToResidenceOrder` `0x009549B0`), then every
-    /// other siege of it ends ([`Self::end_all_sieges`]).
+    /// other siege of it ends (`Self::end_all_sieges`).
     ///
     /// The faction's flags no character reaches (a besieger whose commander left it since his turn start) stay
     /// set in the exe but are never read: the next ask comes after the next turn start, which sets them again

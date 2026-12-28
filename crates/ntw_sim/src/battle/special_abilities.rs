@@ -354,7 +354,7 @@ impl Battle {
     /// ([`InspireOrder`]); any other order replaces it. Every other ability is done at once (Rally,
     /// wedge, diamond and fire and advance in the original too; the others' order acts when it
     /// starts and the model has no order queue) through the toggle (`0x00578860`,
-    /// [`Battle::do_special_ability`]). Who may be inspired is the caller's choice (the AI offers
+    /// `Battle::do_special_ability`). Who may be inspired is the caller's choice (the AI offers
     /// its alliance's units); the ability code does not test it. Returns whether the ability was
     /// performed or its order taken.
     pub fn perform_special_ability(&mut self, id: u32, ability: u8, target: Option<u32>, run: bool) -> bool {

@@ -235,7 +235,7 @@ impl CampaignModel {
 
     /// Names a character just created (see the module docs), unless he already has a name: one made
     /// from a unit (a colonel or captain taking it over, a promotion) takes its officer's name unless
-    /// that is a historical character's ([`Self::officer_name_for_character`]); anyone else a name
+    /// that is a historical character's (`Self::officer_name_for_character`); anyone else a name
     /// drawn from his faction's decks. Call it once the character is attached to his unit, if he
     /// has one.
     pub fn name_new_character(&mut self, id: CharacterId) {

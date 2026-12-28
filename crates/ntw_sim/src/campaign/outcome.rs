@@ -10,10 +10,10 @@
 //! seam ([`CampaignModel::outcome_movie`]).
 //!
 //! The victory check (`0x0096CD10`, CONFIRMED by disassembly; CAMPAIGN_FIDELITY.md "Campaign over" →
-//! "The victory check") is [`CampaignModel::victory_check`]: it asks each human faction's state by its
+//! "The victory check") is `CampaignModel::victory_check`: it asks each human faction's state by its
 //! victory conditions (the [`VICTORY_STATE`](super::seams::VICTORY_STATE) seam), posts the winners'
 //! and the losers' events and holds a capture choice back until the player continues after the
-//! victory screen ([`CampaignModel::continue_game_selected`]).
+//! victory screen (`CampaignModel::continue_game_selected`).
 
 use super::capture::CaptureChoice;
 use super::economy::regions_owned;
@@ -344,7 +344,7 @@ const VICTORY_REPUBLIC: &str = "game_victory_republic";
 ///   `0x004EFB20`), so a faction without an id (or without a `factions` row) gets the last row without one; exit `ExitGame`, `show_everyone` and
 ///   `only_call_function_for_local_faction` set (data word +4 = 0x0101).
 /// - [`CampaignOutcome::Won`] (`0x00A14E00` → `0x009FBA60` → `0x00F54F80`): the government's victory event
-///   (see [`VICTORY_ABSOLUTE`]); of its rows, the one
+///   (see `VICTORY_ABSOLUTE`); of its rows, the one
 ///   [`CampaignRules::culture_row`](super::rules::CampaignRules::culture_row) picks for the faction's culture; exit `ExitGame` when the
 ///   win ends a multiplayer campaign, else `ShowVictoryOptionsPopup`; both flags clear (data word +4 = 0).
 pub fn outcome_movie(m: &CampaignModel, faction: FactionId, outcome: CampaignOutcome) -> Option<OutcomeMovie> {

@@ -380,7 +380,7 @@ pub(super) fn side_potential(units: &[ArUnit], v: &ArVars) -> f32 {
 
 /// The unit's potential (`0x00790030`, land, CONFIRMED): melee + missile record potential for its
 /// men, times `1 + handicap` and rounded when the battle's difficulty gives one: a human unit on
-/// easy gets [74]; an AI unit on hard [75], on very hard [76].
+/// easy gets \[74\]; an AI unit on hard \[75\], on very hard \[76\].
 /// The ×0.3 / ×0.6 for attacking cavalry in some battle types (`+0xBC` in {3, 5, 6, 8}) is not
 /// applied (field battles only; the battle-type codes are UNKNOWN).
 fn potential(u: &ArUnit, v: &ArVars) -> f32 {
@@ -550,7 +550,7 @@ pub(crate) fn side_star_rating(ranks: impl Iterator<Item = i32>) -> i32 {
 /// The battle probabilities after the pair statistics (`0x007DD740` weighting, `0x007930A0` prediction,
 /// `0x0075DBA0` blend, star ratings; CONFIRMED): shared by the land and naval resolvers. Returns whether the
 /// prediction replaced the simulated probabilities (resolver `+0x3C`). `rank_a` / `rank_b`: the sides' star
-/// ratings ([`side_star_rating`]); the side with more stars has its win chance × (difference × [54] + 1).
+/// ratings ([`side_star_rating`]); the side with more stars has its win chance × (difference × \[54\] + 1).
 pub(crate) fn finalize_probabilities(battle: &mut Stats, sa: f32, sb: f32, v: &ArVars, rank_a: i32, rank_b: i32) -> bool {
     // 0x007DD740: weight the simulated probabilities by the side potentials.
     let wa = battle.p_a * sa;

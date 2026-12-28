@@ -212,7 +212,7 @@ pub fn unit_upkeep(set: super::effects::ForceEffects<'_>, features: &super::feat
 }
 
 /// What recruiting `unit_key` in `region` costs: the cost of the region's recruitable entry, which the
-/// queue command charges and the queued item keeps (CONFIRMED: `0x00B58DD0` charges entry[0], the
+/// queue command charges and the queued item keeps (CONFIRMED: `0x00B58DD0` charges entry\[0\], the
 /// list `0x00B31020` builds from the region's recruitables and prices with `0x00B0D220` over the
 /// region's effect set `0x00A67530`). Computes the region's effect set; use [`recruitment_cost_in`]
 /// to reuse one.
@@ -719,10 +719,10 @@ pub fn script_other_income_mod(model: &mut CampaignModel, faction: FactionId, am
 /// `0x00AC8810`, CONFIRMED, so 9 holds the sum of the takes). 8 / 10 / 22 / 24 the treaty money of the
 /// relationships (the record copy constructor `0x00AE9160` books each regular payment into its payer's 22
 /// and payee's 8, each tribute into its owner's 24 and each patron income into its owner's 10, CONFIRMED;
-/// [`book_treaty_money`]). The script's `other_income_mod` entries
+/// `book_treaty_money`). The script's `other_income_mod` entries
 /// (11 and 18, [`script_other_income_mod`]; 18's only writers, `0x00984B30` / `0x00984B60` / `0x0099C2C0`)
 /// are not saved, so the load drops them as the exe's does. A faction without a history gets its record
-/// first ([`running_record`]), so later tracker changes add to the full base amounts; an unknown
+/// first (`running_record`), so later tracker changes add to the full base amounts; an unknown
 /// faction is left alone.
 pub fn rebuild_running_record(model: &mut CampaignModel, faction: FactionId) {
     let raiding = model.raid_income(faction);
@@ -1251,11 +1251,11 @@ fn pay_running_record(model: &mut CampaignModel, faction: FactionId, events: &mu
 /// - repression: `repression_*` effects of the government type and the buildings, the
 ///   **garrison** ([`garrison_repression`], CONFIRMED 0x008B18F0) and **automated policing**
 ///   ([`automated_policing`], CONFIRMED 0x008EDF70);
-/// - education ([9]: clamour-for-reform effects only in the capital or where research points are,
-///   with `education_happy_mod` and the class's stored base), religion ([3], [`religion_factor`]),
-///   war ([8]: the class's stored [`PopulationClassState::war`]), resistance ([11]: the class's stored
+/// - education (\[9\]: clamour-for-reform effects only in the capital or where research points are,
+///   with `education_happy_mod` and the class's stored base), religion (\[3\], [`religion_factor`]),
+///   war (\[8\]: the class's stored [`PopulationClassState::war`]), resistance (\[11\]: the class's stored
 ///   base, +12 with a hostile character in the region) and
-///   gentlemen ([12], [`gentlemen_factor`]) (round 4; see CAMPAIGN_FIDELITY.md §Public order).
+///   gentlemen (\[12\], [`gentlemen_factor`]) (round 4; see CAMPAIGN_FIDELITY.md §Public order).
 ///
 /// The factors of every class are [`public_order_factors`] (the exe's slots, effects included);
 /// `lower` and `upper` are the totals of the government's lower and upper classes.
@@ -1326,7 +1326,7 @@ pub fn garrison_units(model: &CampaignModel, region: &Region) -> u32 {
 }
 
 /// One population class's public-order factors, in the exe's slots (`0x008EDF70`, CONFIRMED layout;
-/// saved as `POPULATION_CLASS` #1 i32[13] and #2 i32[6]).
+/// saved as `POPULATION_CLASS` #1 i32\[13\] and #2 i32\[6\]).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ClassPublicOrder {
     /// The class (`lower`, `middle`, `upper`).
@@ -1825,7 +1825,7 @@ pub fn region_of<'a>(model: &'a CampaignModel, c: &super::Character) -> Option<&
 /// and a positive one counts 0 (`0x008C572E`..`0x008C5742`). CONFIRMED by disassembly: x is the gentleman's rank
 /// ([`super::agents::rank`], `GetCharacterRank` `0x00A198D0` called at `0x008C5698`), the ceiling is
 /// `(x − 1 + divisor) / divisor` (truncating `IDIV`, `0x008C56A9`), and the bonus is effect 0x81 of his
-/// own set (character +0x48C at `0x008C569E`, read by `0x00E1F130`; [`super::agents::own_bonus`]),
+/// own set (character +0x48C at `0x008C569E`, read by `0x00E1F130`; `super::agents::own_bonus`),
 /// not his faction's.
 ///
 /// Which gentlemen (CONFIRMED by disassembly and the vanilla saves): `0x008C55D0` walks the

@@ -39,7 +39,7 @@ pub struct PendingBattle {
     /// outside it stood in the way.
     pub resume: Option<RegionId>,
     /// The attacker springs an ambush: he stood hidden and the defender walked into his zone
-    /// ([`CampaignModel::spring_ambush`], the battle setup `0x008E18D0` with fAmbush set). Two armies then
+    /// (`CampaignModel::spring_ambush`, the battle setup `0x008E18D0` with fAmbush set). Two armies then
     /// fight a `land_ambush` battle ([`CampaignModel::battle_type`]).
     #[cfg_attr(feature = "serde", serde(default))]
     pub ambush: bool,
@@ -103,7 +103,7 @@ pub struct BattleResult {
     /// Fraction of the defenders' men lost (0..=1).
     pub defender_casualties: f32,
     /// The result codes of the attacker's and the defenders' sides ([`battle_side_results`]), read by the
-    /// class war step ([`CampaignModel::battle_class_war`]). The autoresolves fill them; `None` skips the step.
+    /// class war step (`CampaignModel::battle_class_war`). The autoresolves fill them; `None` skips the step.
     /// A fought battle's are graded the same way ([`CampaignModel::apply_fought_battle`], PROVISIONAL).
     pub codes: Option<(BattleResultCode, BattleResultCode)>,
 }
@@ -346,7 +346,7 @@ impl CampaignModel {
     }
 
     /// Applies a battle's outcome to the pending battle and clears it, then ends the update
-    /// ([`Self::end_update`]: the victory check). One casualty
+    /// (`Self::end_update`: the victory check). One casualty
     /// fraction per side; a fought battle's per-unit result goes to [`Self::apply_fought_battle`]. Returns no
     /// events if no battle is pending.
     pub fn apply_battle_result(&mut self, result: BattleResult) -> Vec<CampaignEvent> {
@@ -790,7 +790,7 @@ impl CampaignModel {
     /// region's recruitables rebuild (`0x00B44920`, CONFIRMED by disassembly): each settlement
     /// resident of a spy type (rake, assassin, guerilla: agent type 11, 12 or 16, `0x00F9C740`)
     /// whose faction the new owner is at war with (`0x008CE9B0`) and whom it knows
-    /// ([`agents::knows_character`], `0x008CE880`) is executed: his faction gets
+    /// (`agents::knows_character`, `0x008CE880`) is executed: his faction gets
     /// [`CampaignMessage::YourSpyDetectedExecute`] (`0x00A245A0`), the new owner
     /// [`CampaignMessage::SpyDetectedExecute`] (`0x00A15A70`), then he dies (`0x00A0C6F0` reason 5).
     /// The exe walks the resident list in the order the residents entered (`0x00B4E760` appends);
