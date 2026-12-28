@@ -179,7 +179,8 @@ pub(super) struct Inner {
     /// [`UiScriptHost::pointer`] on `Enter`, cleared on `Leave`; destroying it dispatches its
     /// `Leave` first (CONFIRMED `0x0102F3F0`, see [`UiScriptHost::pulse`]).
     hovered: std::cell::Cell<Option<NodeId>>,
-    /// Components to destroy at the end of the frame (`DestroyChildren`).
+    /// Components to destroy, in queue order (`DestroyChildren`): [`UiScriptHost::pulse`] destroys
+    /// at most [`DESTROYS_PER_FLUSH`] per call, the rest at the next calls.
     pending_destroy: RefCell<Vec<NodeId>>,
     /// Destroyed components whose scripts stay callable until the end of the frame (INFERRED:
     /// file_requesters.lua's RequesterEnded destroys the requester, then asks it for its
@@ -768,15 +769,21 @@ impl UiScriptHost {
     /// takes a u32, and the campaign frame truncates `(int)(Time() * 1000)`.
     pub fn pulse(&self, time_ms: f64) {
         let time_ms = self.set_time(time_ms);
-        // End of the previous frame: the destroyed components' scripts go, and what
-        // DestroyChildren detached is destroyed.
+        // End of the previous frame: the destroyed components' scripts go, and the queued
+        // destroys are flushed ([`DESTROYS_PER_FLUSH`] per call).
         let dead = std::mem::take(&mut *self.inner.dead_envs.borrow_mut());
         if let Ok(envs) = self.lua.globals().get::<Table>("__ntw_envs") {
             for g in dead {
                 let _ = envs.raw_set(addr(g), Value::Nil);
             }
         }
-        let doomed = std::mem::take(&mut *self.inner.pending_destroy.borrow_mut());
+        // The flush takes the first [`DESTROYS_PER_FLUSH`] of the queue. The rest stay queued and
+        // are detached (scheduled, [`schedule_destroy`]), so nothing draws or clicks them meanwhile.
+        let doomed: Vec<NodeId> = {
+            let mut queue = self.inner.pending_destroy.borrow_mut();
+            let n = queue.len().min(DESTROYS_PER_FLUSH);
+            queue.drain(..n).collect()
+        };
         for d in doomed {
             if self.inner.world.borrow().get(d).is_some_and(|n| n.parent.is_none()) {
                 // The component under the pointer hears its mouse off before it goes, so its
@@ -2697,9 +2704,13 @@ fn component_methods(lua: &Lua, inner: &Rc<Inner>) -> mlua::Result<Table> {
     Ok(t)
 }
 
+/// Queued destroys the exe flushes per call (`0x01029540`, CONFIRMED): the first 19 of the queue,
+/// in order; the rest wait for the next call ([`UiScriptHost::pulse`]).
+const DESTROYS_PER_FLUSH: usize = 19;
+
 /// `ScheduleUIComponentDestroy` (`0x01037230`, CONFIRMED): the component and everything under it
 /// hear `OnDestroyed` ([`fire_destroyed`]), then it leaves its parent ([`divorce`]: the parent
-/// hears `OnDivorceChild`) and is destroyed at the end of the frame.
+/// hears `OnDivorceChild`) and is destroyed at a later pulse ([`DESTROYS_PER_FLUSH`] per call).
 fn schedule_destroy(lua: &Lua, inner: &Inner, id: NodeId) {
     fire_destroyed(lua, inner, id);
     divorce(lua, inner, id);
@@ -3335,6 +3346,52 @@ pub(crate) mod tests {
         // The frame end destroys them without firing it again.
         host.pulse(0.0);
         assert_eq!(env.get::<Table>("events").unwrap().raw_len(), 5);
+        no_errors(&host);
+    }
+
+    /// The destroy flush takes [`DESTROYS_PER_FLUSH`] (19) queued destroys per call, in queue order;
+    /// the rest wait for the next calls (`0x01029540`, CONFIRMED). 40 queued destroys take three
+    /// calls (19, 19, 2), each component's `OnDestroyed` is heard once, when it is scheduled. The
+    /// layout's own button is the first child, so the queue holds 41.
+    #[test]
+    fn the_destroy_flush_takes_19_per_call_in_queue_order() {
+        let root_script = "events = {}";
+        let source = ScriptSource::empty()
+            .with_memory_file("ui/test/page", layout_bytes_with_root(root_script, ""))
+            .with_memory_file("ui/test/label", layout_bytes(""));
+        let host = UiScriptHost::new(source, Localisation::new(), facts(), (100.0, 100.0), ntw_sim::limits::GameLimits::default()).unwrap();
+        let root = host.load_root_layout("ui/test/page").unwrap();
+        let env = component_env(&host, root);
+        host.lua()
+            .load(
+                "for i = 1, 40 do\n\
+                   Component.CreateFromLayout('data/ui/test/label', 'c' .. i, Address, 0, 0)\n\
+                   local c = UIComponent(Address):Find('c' .. i)\n\
+                   UIComponent(c):SetEventCallback('OnDestroyed', function() table.insert(events, 'c' .. i) end)\n\
+                 end\n\
+                 UIComponent(Address):DestroyChildren()",
+            )
+            .set_environment(env.clone())
+            .exec()
+            .unwrap();
+        let queued = host.inner.pending_destroy.borrow().clone();
+        assert_eq!(queued.len(), 41, "the layout's button, then the 40 created");
+        let heard = || env.get::<Table>("events").unwrap().sequence_values::<String>().map(Result::unwrap).collect::<Vec<_>>();
+        let names: Vec<String> = (1..=40).map(|i| format!("c{i}")).collect();
+        assert_eq!(heard(), names, "heard once each, when scheduled, in order");
+
+        let gone = |range: std::ops::Range<usize>| range.into_iter().all(|i| host.world().get(queued[i]).is_none());
+        let kept = |range: std::ops::Range<usize>| range.into_iter().all(|i| host.world().get(queued[i]).is_some());
+        host.pulse(0.0);
+        assert!(gone(0..19) && kept(19..41), "the first 19 go, in order");
+        assert_eq!(host.inner.pending_destroy.borrow().len(), 22);
+        host.pulse(1.0);
+        assert!(gone(0..38) && kept(38..41), "the next 19 go");
+        host.pulse(2.0);
+        assert!(gone(0..41), "the last 3 go");
+        assert!(host.inner.pending_destroy.borrow().is_empty());
+        host.pulse(3.0);
+        assert_eq!(heard(), names, "no second OnDestroyed");
         no_errors(&host);
     }
 
