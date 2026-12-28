@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use ntw_data::campaign::CampaignVariable;
 use ntw_data::kv::KvTable;
 use ntw_data::{DbRecord, GameDatabase, UnitRecord, load_kv_table, load_table};
 use ntw_formats::db::{DbTable, DbValue, FieldType};
@@ -525,4 +526,54 @@ fn example_mods_change_only_their_rows() {
         assert_eq!(read(Some(&mods)), owned(&expected), "{name}: only its rows change");
         let _ = std::fs::remove_dir_all(&root);
     }
+}
+
+/// A `campaign_variables` table file: `key` (`s`) and `value` (`f`), the table's own layout. It is
+/// key-value like `kv` above, but its record is [`CampaignVariable`], so it needs its own writer.
+fn campaign_variables(rows: &[(&str, f32)]) -> Vec<u8> {
+    let rows = rows.iter().map(|(k, v)| vec![DbValue::Str((*k).into()), DbValue::F32(*v)]).collect();
+    DbTable { version: 0, has_version_marker: false, flag: 1, rows }.to_bytes(&CampaignVariable::schema()).unwrap()
+}
+
+/// The `scarce_recruits` example mod's rows (`campaign_variables`): a recruit takes 500 population
+/// and must leave 2000 behind. Written by `WRITE_EXAMPLE_MODS=1`, like [`EXAMPLE_MODS`].
+const SCARCE_RECRUITS: &[(&str, f32)] = &[("recruitment_population_cost", 500.0), ("minimum_population_after_recruitment", 2000.0)];
+
+/// `scarce_recruits` alone in a mods folder over made-up vanilla variables: its two rows change, the
+/// others stay, and without it nothing changes.
+#[test]
+fn scarce_recruits_changes_only_its_two_variables() {
+    let (name, table) = ("scarce_recruits", "campaign_variables");
+    let file = Path::new("db").join(format!("{table}_tables")).join(format!("!{name}"));
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../example_mods").join(name).join(&file);
+    if std::env::var_os("WRITE_EXAMPLE_MODS").is_some() {
+        std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+        std::fs::write(&source, campaign_variables(SCARCE_RECRUITS)).unwrap();
+    }
+    let bytes = std::fs::read(&source).unwrap_or_else(|e| panic!("{}: {e}", source.display()));
+    assert_eq!(bytes, campaign_variables(SCARCE_RECRUITS), "{name}: the committed file differs from SCARCE_RECRUITS");
+
+    let vanilla = [("recruitment_population_cost", 0.0), ("minimum_population_after_recruitment", 0.0), ("untouched_key", 2.0)];
+    let root = temp_dir(name);
+    let data = root.join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let path = format!("db\\{table}_tables\\{table}");
+    std::fs::write(data.join("data.pack"), pack(1, &[(&path, campaign_variables(&vanilla))])).unwrap();
+    let mods = root.join("mods");
+    let installed = mods.join(name).join(&file);
+    std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
+    std::fs::write(installed, bytes).unwrap();
+
+    let read = |mods_dir: Option<&Path>| {
+        let (vfs, report) = Vfs::open_with_mods(&data, &script("", mods_dir)).unwrap();
+        let mut warnings = report.warnings;
+        let t = load_table::<CampaignVariable>(&vfs, &mut warnings).unwrap();
+        assert!(warnings.is_empty(), "{name}: {warnings:?}");
+        t.iter().map(|v| (v.key.clone(), v.value)).collect::<Vec<_>>()
+    };
+    let owned = |rows: &[(&str, f32)]| rows.iter().map(|(k, v)| ((*k).to_owned(), *v)).collect::<Vec<_>>();
+    assert_eq!(read(None), owned(&vanilla), "{name}: nothing changes without the mod");
+    let expected: Vec<(&str, f32)> = SCARCE_RECRUITS.iter().copied().chain([("untouched_key", 2.0)]).collect();
+    assert_eq!(read(Some(&mods)), owned(&expected), "{name}: only its two variables change");
+    let _ = std::fs::remove_dir_all(&root);
 }
